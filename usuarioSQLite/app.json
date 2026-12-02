@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "repa2",
+    "name": "Proyecto de usuarios",
     "slug": "repa2",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -17,10 +17,11 @@
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/adaptive-icon.png",
+        "foregroundImage": "./assets/icono-usuarios.png",
         "backgroundColor": "#ffffff"
       },
-      "edgeToEdgeEnabled": true
+      "edgeToEdgeEnabled": true,
+      "package": "com.angelcastillo029.repa2"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -28,7 +29,26 @@
     "plugins": [
       "expo-router",
       "expo-font",
-      "expo-sqlite"
-    ]
+      "expo-sqlite",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#ffffff"
+        }
+      ]
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "3117e0cb-0257-42a1-bb0e-b38f558ebd80"
+      }
+    }
   }
 }
