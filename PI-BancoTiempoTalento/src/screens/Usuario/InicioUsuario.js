@@ -282,63 +282,6 @@ export default function InicioUsuario() {
 
       </ScrollView>
 
-
-      {/* BARRA DE NAVEGACIÓN INFERIOR */}
-      <View style={estilos.barraNavegacion}>
-
-        <View style={estilos.elementoNavegacion}>
-
-          <Text style={estilos.iconoNavegacionActivo}>
-            ⌂
-          </Text>
-
-          <Text style={estilos.textoNavegacionActivo}>
-            Inicio
-          </Text>
-
-        </View>
-
-
-        <View style={estilos.elementoNavegacion}>
-
-          <Text style={estilos.iconoNavegacion}>
-            ▦
-          </Text>
-
-          <Text style={estilos.textoNavegacion}>
-            Categorías
-          </Text>
-
-        </View>
-
-
-        <View style={estilos.elementoNavegacion}>
-
-          <Text style={estilos.iconoNavegacion}>
-            ◷
-          </Text>
-
-          <Text style={estilos.textoNavegacion}>
-            Historial
-          </Text>
-
-        </View>
-
-
-        <View style={estilos.elementoNavegacion}>
-
-          <Text style={estilos.iconoNavegacion}>
-            ♙
-          </Text>
-
-          <Text style={estilos.textoNavegacion}>
-            Perfil
-          </Text>
-
-        </View>
-
-      </View>
-
     </SafeAreaView>
 
   );

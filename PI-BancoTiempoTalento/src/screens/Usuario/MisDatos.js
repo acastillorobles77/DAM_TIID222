@@ -166,31 +166,6 @@ export default function MisDatos() {
 
       </ScrollView>
 
-      {/* Barra inferior de navegación visual */}
-      <View style={estilos.barraInferior}>
-
-        <View style={estilos.opcionNavegacion}>
-          <Text style={estilos.iconoNavegacion}>⌂</Text>
-          <Text style={estilos.textoNavegacion}>Inicio</Text>
-        </View>
-
-        <View style={estilos.opcionNavegacion}>
-          <Text style={estilos.iconoNavegacion}>▦</Text>
-          <Text style={estilos.textoNavegacion}>Categorías</Text>
-        </View>
-
-        <View style={estilos.opcionNavegacion}>
-          <Text style={estilos.iconoNavegacion}>◷</Text>
-          <Text style={estilos.textoNavegacion}>Historial</Text>
-        </View>
-
-        <View style={estilos.opcionNavegacion}>
-          <Text style={estilos.iconoActivo}>♙</Text>
-          <Text style={estilos.textoActivo}>Perfil</Text>
-        </View>
-
-      </View>
-
     </View>
   );
 }
