@@ -1,4 +1,4 @@
-
+import { useLocalSearchParams } from 'expo-router';
 import React from 'react';
 import {
   View,
@@ -11,10 +11,7 @@ import {
 export default function InicioAdministrador() {
 
   // Esta sección contiene la información del administrador.
-  const administrador = {
-    nombre: 'Administrador',
-    descripcion: 'Panel de administración',
-  };
+  const { id, nombre } = useLocalSearchParams();
 
   // Esta sección contiene las opciones principales del administrador.
   const opciones = [
@@ -62,11 +59,11 @@ export default function InicioAdministrador() {
 
           <View style={estilos.informacionAdministrador}>
             <Text style={estilos.nombreAdministrador}>
-              {administrador.nombre}
+              {nombre}
             </Text>
 
             <Text style={estilos.descripcionAdministrador}>
-              {administrador.descripcion}
+              Panel de administración
             </Text>
           </View>
 

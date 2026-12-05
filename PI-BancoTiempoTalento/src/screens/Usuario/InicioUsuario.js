@@ -1,4 +1,5 @@
 
+import { useLocalSearchParams } from 'expo-router';
 import React from 'react';
 import {
   View,
@@ -24,6 +25,8 @@ import {
 // ======================================================
 
 export default function InicioUsuario() {
+
+  const { id, nombre } = useLocalSearchParams();
 
   return (
 
@@ -54,7 +57,7 @@ export default function InicioUsuario() {
           <View style={estilos.informacionUsuario}>
 
             <Text style={estilos.saludo}>
-              ¡Hola, Usuario!
+              ¡Hola, {nombre}!
             </Text>
 
             <Text style={estilos.mensajeBienvenida}>

@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import {
   View,
   Text,
+  SafeAreaView,
   ScrollView,
   StyleSheet,
   StatusBar,

@@ -3,17 +3,21 @@
 // ======================================================
 
 
-import React from 'react';
+import { router } from 'expo-router';
+import React, { useState } from 'react';
 import {
   View,
+  Pressable,
   Text,
   TextInput,
   ScrollView,
   SafeAreaView,
+  KeyboardAvoidingView,
+  Platform,
   StatusBar,
   StyleSheet
 } from 'react-native';
-
+import CheckBox from 'expo-checkbox';
 
 
 // ======================================================
@@ -21,6 +25,17 @@ import {
 // ======================================================
 
 export default function RegistroUsuario() {
+
+  const [nombre, setNombre] = useState("");
+  const [correo, setCorreo] = useState("");
+  const [telefono, setTelefono] = useState("");
+
+  // states para las contraseñas
+  const [contraseña, setContraseña] = useState("");
+  const [contraseñaConfirmacion, setContraseñaConfirmacion] = useState("");
+  const [contraseñaVisible, setContraseñaVisible] = useState(false);
+
+  const [terminosChecked, setTerminosChecked] = useState(false);
 
   return (
 
@@ -31,221 +46,263 @@ export default function RegistroUsuario() {
         backgroundColor="#FFFFFF"
       />
 
-      <ScrollView
-        contentContainerStyle={estilos.contenido}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
+      <KeyboardAvoidingView
+        style={estilos.teclado}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
 
-        {/* FLECHA DE REGRESO */}
-        <View style={estilos.seccionRegreso}>
+        <ScrollView
+          contentContainerStyle={estilos.contenido}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
 
-          <Text style={estilos.flecha}>
-            ‹
-          </Text>
+          {/* FLECHA DE REGRESO */}
+          <Pressable style={estilos.seccionRegreso} onPress={() => router.back()}>
 
-        </View>
+            <Text style={estilos.flecha}>
+              ‹
+            </Text>
+
+          </Pressable>
 
 
-        {/* LOGOTIPO DEL PROYECTO */}
-        <View style={estilos.seccionLogo}>
+          {/* LOGOTIPO DEL PROYECTO */}
+          <View style={estilos.seccionLogo}>
 
-          <View style={estilos.logo}>
+            <View style={estilos.logo}>
 
-            {/* Grupo de personas */}
-            <View style={estilos.grupoPersonas}>
+              {/* Grupo de personas */}
+              <View style={estilos.grupoPersonas}>
 
-              <View style={estilos.persona}>
-                <View style={estilos.cabeza} />
-                <View style={estilos.cuerpo} />
+                <View style={estilos.persona}>
+                  <View style={estilos.cabeza} />
+                  <View style={estilos.cuerpo} />
+                </View>
+
+                <View style={estilos.personaCentral}>
+                  <View style={estilos.cabezaCentral} />
+                  <View style={estilos.cuerpoCentral} />
+                </View>
+
+                <View style={estilos.persona}>
+                  <View style={estilos.cabeza} />
+                  <View style={estilos.cuerpo} />
+                </View>
+
               </View>
 
-              <View style={estilos.personaCentral}>
-                <View style={estilos.cabezaCentral} />
-                <View style={estilos.cuerpoCentral} />
-              </View>
-
-              <View style={estilos.persona}>
-                <View style={estilos.cabeza} />
-                <View style={estilos.cuerpo} />
+              {/* Reloj */}
+              <View style={estilos.reloj}>
+                <View style={estilos.manecillas} />
               </View>
 
             </View>
 
-            {/* Reloj */}
-            <View style={estilos.reloj}>
-              <View style={estilos.manecillas} />
-            </View>
-
-          </View>
-
-          <Text style={estilos.tituloProyecto}>
-            Banco de
-          </Text>
-
-          <Text style={estilos.tituloProyecto}>
-            Tiempo y Talento
-          </Text>
-
-          <Text style={estilos.descripcion}>
-            Únete al Banco de Tiempo y Talento
-            {"\n"}
-            y comparte tus habilidades.
-          </Text>
-
-        </View>
-
-
-        {/* ENCABEZADO */}
-        <View style={estilos.encabezado}>
-
-          <Text style={estilos.titulo}>
-            Crear cuenta
-          </Text>
-
-          <Text style={estilos.subtitulo}>
-            Regístrate para formar parte de nuestra comunidad
-          </Text>
-
-        </View>
-
-
-        {/* FORMULARIO DE REGISTRO */}
-        <View style={estilos.formulario}>
-
-          {/* NOMBRE COMPLETO */}
-          <Text style={estilos.etiqueta}>
-            Nombre completo
-          </Text>
-
-          <View style={estilos.campo}>
-
-            <Text style={estilos.icono}>
-              ♙
+            <Text style={estilos.tituloProyecto}>
+              Banco de
             </Text>
 
-            <TextInput
-              style={estilos.entrada}
-              placeholder="Ingresa tu nombre completo"
-              placeholderTextColor="#A0A0A0"
-            />
-
-          </View>
-
-
-          {/* CORREO ELECTRÓNICO */}
-          <Text style={estilos.etiqueta}>
-            Correo electrónico
-          </Text>
-
-          <View style={estilos.campo}>
-
-            <Text style={estilos.icono}>
-              ✉
+            <Text style={estilos.tituloProyecto}>
+              Tiempo y Talento
             </Text>
 
-            <TextInput
-              style={estilos.entrada}
-              placeholder="Ingresa tu correo electrónico"
-              placeholderTextColor="#A0A0A0"
-              keyboardType="email-address"
-              autoCapitalize="none"
-            />
-
-          </View>
-
-
-          {/* CONTRASEÑA */}
-          <Text style={estilos.etiqueta}>
-            Contraseña
-          </Text>
-
-          <View style={estilos.campo}>
-
-            <Text style={estilos.icono}>
-              ▣
-            </Text>
-
-            <TextInput
-              style={estilos.entrada}
-              placeholder="Crea una contraseña"
-              placeholderTextColor="#A0A0A0"
-              secureTextEntry={true}
-            />
-
-            <Text style={estilos.iconoOjo}>
-              ◉
+            <Text style={estilos.descripcion}>
+              Únete al Banco de Tiempo y Talento
+              {"\n"}
+              y comparte tus habilidades.
             </Text>
 
           </View>
 
 
-          {/* CONFIRMAR CONTRASEÑA */}
-          <Text style={estilos.etiqueta}>
-            Confirmar contraseña
-          </Text>
+          {/* ENCABEZADO */}
+          <View style={estilos.encabezado}>
 
-          <View style={estilos.campo}>
-
-            <Text style={estilos.icono}>
-              ▣
+            <Text style={estilos.titulo}>
+              Crear cuenta
             </Text>
 
-            <TextInput
-              style={estilos.entrada}
-              placeholder="Confirma tu contraseña"
-              placeholderTextColor="#A0A0A0"
-              secureTextEntry={true}
-            />
-
-            <Text style={estilos.iconoOjo}>
-              ◉
+            <Text style={estilos.subtitulo}>
+              Regístrate para formar parte de nuestra comunidad
             </Text>
 
           </View>
 
 
-          {/* TÉRMINOS Y CONDICIONES */}
-          <View style={estilos.seccionTerminos}>
+          {/* FORMULARIO DE REGISTRO */}
+          <View style={estilos.formulario}>
 
-            <View style={estilos.casilla} />
+            {/* NOMBRE COMPLETO */}
+            <Text style={estilos.etiqueta}>
+              Nombre completo
+            </Text>
 
-            <Text style={estilos.textoTerminos}>
-              Acepto los{' '}
-              <Text style={estilos.enlaceTerminos}>
-                términos y condiciones
+            <View style={estilos.campo}>
+
+              <Text style={estilos.icono}>
+                ♙
               </Text>
+
+              <TextInput
+                style={estilos.entrada}
+                placeholder="Ingresa tu nombre completo"
+                placeholderTextColor="#A0A0A0"
+                value={nombre}
+                onChangeText={setNombre}
+              />
+
+            </View>
+
+
+            {/* CORREO ELECTRÓNICO */}
+            <Text style={estilos.etiqueta}>
+              Correo electrónico
+            </Text>
+
+            <View style={estilos.campo}>
+
+              <Text style={estilos.icono}>
+                ✉
+              </Text>
+
+              <TextInput
+                style={estilos.entrada}
+                placeholder="Ingresa tu correo electrónico"
+                placeholderTextColor="#A0A0A0"
+                keyboardType="email-address"
+                autoCapitalize="none"
+                value={correo}
+                onChangeText={setCorreo}
+              />
+
+            </View>
+
+            {/* Teléfono*/}
+            <Text style={estilos.etiqueta}>
+              Número telefónico
+            </Text>
+
+            <View style={estilos.campo}>
+
+              <Text style={estilos.icono}>
+                📞
+              </Text>
+
+              <TextInput
+                style={estilos.entrada}
+                placeholder="Ingresa tu número de teléfono"
+                placeholderTextColor="#A0A0A0"
+                keyboardType="numeric"
+                autoCapitalize="none"
+                value={telefono}
+                onChangeText={setTelefono}
+              />
+
+            </View>
+
+
+            {/* CONTRASEÑA */}
+            <Text style={estilos.etiqueta}>
+              Contraseña
+            </Text>
+
+            <View style={estilos.campo}>
+
+              <Text style={estilos.icono}>
+                ▣
+              </Text>
+
+              <TextInput
+                style={estilos.entrada}
+                placeholder="Crea una contraseña"
+                placeholderTextColor="#A0A0A0"
+                secureTextEntry={!contraseñaVisible}
+                value={contraseña}
+                onChangeText={setContraseña}
+              />
+
+              <Pressable onPress={() => setContraseñaVisible(!contraseñaVisible)}>
+                <Text style={estilos.iconoOjo}>
+                  ◉
+                </Text>
+              </Pressable>
+
+            </View>
+
+
+            {/* CONFIRMAR CONTRASEÑA */}
+            <Text style={estilos.etiqueta}>
+              Confirmar contraseña
+            </Text>
+
+            <View style={estilos.campo}>
+
+              <Text style={estilos.icono}>
+                ▣
+              </Text>
+
+              <TextInput
+                style={estilos.entrada}
+                placeholder="Confirma tu contraseña"
+                placeholderTextColor="#A0A0A0"
+                secureTextEntry={!contraseñaVisible}
+                value={contraseñaConfirmacion}
+                onChangeText={setContraseñaConfirmacion}
+              />
+
+              <Pressable onPress={() => setContraseñaVisible(!contraseñaVisible)}>
+                <Text style={estilos.iconoOjo}>
+                  ◉
+                </Text>
+              </Pressable>
+
+            </View>
+
+
+            {/* TÉRMINOS Y CONDICIONES */}
+            <View style={estilos.seccionTerminos}>
+
+              <CheckBox style={estilos.casilla} value={terminosChecked} onValueChange={setTerminosChecked} />
+
+              <Text style={estilos.textoTerminos}>
+                Acepto los{' '}
+                <Text style={estilos.enlaceTerminos}>
+                  términos y condiciones
+                </Text>
+              </Text>
+
+            </View>
+
+          </View>
+
+
+          {/* BOTÓN CREAR CUENTA */}
+          <View style={estilos.boton}>
+
+            <Text style={estilos.textoBoton}>
+              Crear cuenta
             </Text>
 
           </View>
 
-        </View>
 
+          {/* ACCESO AL INICIO DE SESIÓN */}
+          <Pressable style={estilos.seccionInicio} onPress={() => router.replace("/login")}>
 
-        {/* BOTÓN CREAR CUENTA */}
-        <View style={estilos.boton}>
+            <Text style={estilos.textoInicio}>
+              ¿Ya tienes cuenta?
+            </Text>
 
-          <Text style={estilos.textoBoton}>
-            Crear cuenta
-          </Text>
+            <Text style={estilos.enlaceInicio}>
+              Iniciar sesión
+            </Text>
 
-        </View>
+          </Pressable>
 
+        </ScrollView>
 
-        {/* ACCESO AL INICIO DE SESIÓN */}
-        <View style={estilos.seccionInicio}>
-
-          <Text style={estilos.textoInicio}>
-            ¿Ya tienes cuenta?
-          </Text>
-
-          <Text style={estilos.enlaceInicio}>
-            Iniciar sesión
-          </Text>
-
-        </View>
-
-      </ScrollView>
+      </KeyboardAvoidingView>
 
     </SafeAreaView>
 
@@ -264,6 +321,10 @@ const estilos = StyleSheet.create({
   contenedor: {
     flex: 1,
     backgroundColor: '#FFFFFF',
+  },
+
+  teclado: {
+    flex: 1,
   },
 
   contenido: {

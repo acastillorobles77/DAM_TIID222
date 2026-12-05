@@ -1,14 +1,21 @@
 
-import React from 'react';
+import { router } from 'expo-router';
+import React, { useState } from 'react';
 import {
+  Alert,
+  Pressable,
   View,
   Text,
   TextInput,
+  ToastAndroid,
   ScrollView,
   SafeAreaView,
+  KeyboardAvoidingView,
+  Platform,
   StatusBar,
   StyleSheet
 } from 'react-native';
+import { iniciarSesion } from '../../bancoRepository';
 
 // ======================================================
 // 1. ZONA DE IMPORTACIONES
@@ -21,6 +28,42 @@ import {
 
 export default function InicioSesion() {
 
+  const [correo, setCorreo] = useState('');
+  const [contraseña, setContraseña] = useState('');
+  const [contraseñaVisible, setContraseñaVisible] = useState(false);
+
+  const [error, setError] = useState("");
+
+  const manejarInicioSesion = async () => {
+    setError("");
+    const resultado = await iniciarSesion(correo, contraseña);
+    if (resultado.error == "") {
+      if (resultado.usuario) {
+        const usuario = resultado.usuario;
+        let dest = "";
+        switch (usuario.rol) {
+          case "Usuario":
+            dest = "/(tabs-usuario)/inicio";
+            break;
+          case "Administrador":
+            dest = "/(tabs-admin)/inicio";
+            break;
+          case "Superusuario":
+            dest = "/(tabs-superuser)/inicio";
+            break;
+        }
+        const params = { id: usuario.id_usuario, nombre: usuario.nombre };
+        Alert.alert("Usuario autenticado", `Bienvenido, ${usuario.nombre}.`, [{ text: 'Aceptar', onPress: () => router.replace({ pathname: dest, params: params }) }]);
+      }
+      else {
+        Alert.alert("Error", "Correo o contraseña incorrectos", [{ text: 'Aceptar', onPress: () => null },]);
+      }
+    }
+    else {
+      setError(resultado.error);
+    }
+  };
+
   return (
     <SafeAreaView style={estilos.contenedor}>
 
@@ -29,156 +72,172 @@ export default function InicioSesion() {
         backgroundColor="#FFFFFF"
       />
 
-      <ScrollView
-        contentContainerStyle={estilos.contenido}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
+      <KeyboardAvoidingView
+        style={estilos.teclado}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
 
-        {/* LOGOTIPO DEL PROYECTO */}
-        <View style={estilos.seccionLogo}>
+        <ScrollView
+          contentContainerStyle={estilos.contenido}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
 
-          <View style={estilos.logo}>
+          {/* LOGOTIPO DEL PROYECTO */}
+          <View style={estilos.seccionLogo}>
 
-            {/* Personas del logotipo */}
-            <View style={estilos.grupoPersonas}>
+            <View style={estilos.logo}>
 
-              <View style={estilos.persona}>
-                <View style={estilos.cabeza} />
-                <View style={estilos.cuerpo} />
+              {/* Personas del logotipo */}
+              <View style={estilos.grupoPersonas}>
+
+                <View style={estilos.persona}>
+                  <View style={estilos.cabeza} />
+                  <View style={estilos.cuerpo} />
+                </View>
+
+                <View style={estilos.personaCentral}>
+                  <View style={estilos.cabezaCentral} />
+                  <View style={estilos.cuerpoCentral} />
+                </View>
+
+                <View style={estilos.persona}>
+                  <View style={estilos.cabeza} />
+                  <View style={estilos.cuerpo} />
+                </View>
+
               </View>
 
-              <View style={estilos.personaCentral}>
-                <View style={estilos.cabezaCentral} />
-                <View style={estilos.cuerpoCentral} />
-              </View>
-
-              <View style={estilos.persona}>
-                <View style={estilos.cabeza} />
-                <View style={estilos.cuerpo} />
+              {/* Reloj del logotipo */}
+              <View style={estilos.reloj}>
+                <View style={estilos.manecillas} />
               </View>
 
             </View>
 
-            {/* Reloj del logotipo */}
-            <View style={estilos.reloj}>
-              <View style={estilos.manecillas} />
+            <Text style={estilos.nombreProyecto}>
+              Banco de
+            </Text>
+
+            <Text style={estilos.nombreProyecto}>
+              Tiempo y Talento
+            </Text>
+
+            <Text style={estilos.descripcion}>
+              Comparte tu conocimiento y fortalece tu comunidad.
+            </Text>
+
+          </View>
+
+
+          {/* ENCABEZADO DE INICIO DE SESIÓN */}
+          <View style={estilos.encabezado}>
+
+            <Text style={estilos.titulo}>
+              Iniciar sesión
+            </Text>
+
+            <Text style={estilos.subtitulo}>
+              Ingresa tus credenciales para continuar
+            </Text>
+
+          </View>
+
+
+          {/* FORMULARIO VISUAL */}
+          <View style={estilos.formulario}>
+
+            {/* CAMPO DE CORREO ELECTRÓNICO */}
+            <Text style={estilos.etiqueta}>
+              Correo electrónico
+            </Text>
+
+            <View style={estilos.campo}>
+
+              <Text style={estilos.icono}>
+                ✉
+              </Text>
+
+              <TextInput
+                style={estilos.entrada}
+                placeholder="Ingresa tu correo electrónico"
+                placeholderTextColor="#A0A0A0"
+                value={correo}
+                onChangeText={setCorreo}
+              />
+
             </View>
 
-          </View>
 
-          <Text style={estilos.nombreProyecto}>
-            Banco de
-          </Text>
-
-          <Text style={estilos.nombreProyecto}>
-            Tiempo y Talento
-          </Text>
-
-          <Text style={estilos.descripcion}>
-            Comparte tu conocimiento y fortalece tu comunidad.
-          </Text>
-
-        </View>
-
-
-        {/* ENCABEZADO DE INICIO DE SESIÓN */}
-        <View style={estilos.encabezado}>
-
-          <Text style={estilos.titulo}>
-            Iniciar sesión
-          </Text>
-
-          <Text style={estilos.subtitulo}>
-            Ingresa tus credenciales para continuar
-          </Text>
-
-        </View>
-
-
-        {/* FORMULARIO VISUAL */}
-        <View style={estilos.formulario}>
-
-          {/* CAMPO DE CORREO ELECTRÓNICO */}
-          <Text style={estilos.etiqueta}>
-            Correo electrónico
-          </Text>
-
-          <View style={estilos.campo}>
-
-            <Text style={estilos.icono}>
-              ✉
+            {/* CAMPO DE CONTRASEÑA */}
+            <Text style={estilos.etiqueta}>
+              Contraseña
             </Text>
 
-            <TextInput
-              style={estilos.entrada}
-              placeholder="Ingresa tu correo electrónico"
-              placeholderTextColor="#A0A0A0"
-              keyboardType="email-address"
-              editable={false}
-            />
+            <View style={estilos.campo}>
+
+              <Text style={estilos.icono}>
+                ▣
+              </Text>
+
+              <TextInput
+                style={estilos.entrada}
+                placeholder="Ingresa tu contraseña"
+                placeholderTextColor="#A0A0A0"
+                secureTextEntry={!contraseñaVisible}
+                value={contraseña}
+                onChangeText={setContraseña}
+              />
+
+              <Pressable onPress={() => setContraseñaVisible(!contraseñaVisible)}>
+                <Text style={estilos.iconoOjo}>
+                  ◉
+                </Text>
+              </Pressable>
+
+            </View>
+
+
+            {/* RECUPERAR CONTRASEÑA */}
+            <Pressable onPress={() => ToastAndroid.show("No implementado aún", ToastAndroid.SHORT)}>
+              <Text style={estilos.recuperar}>
+                ¿Olvidaste tu contraseña?
+              </Text>
+            </Pressable>
 
           </View>
 
 
-          {/* CAMPO DE CONTRASEÑA */}
-          <Text style={estilos.etiqueta}>
-            Contraseña
-          </Text>
+          {/* BOTÓN DE INICIO DE SESIÓN */}
+          <Pressable style={estilos.boton} onPress={manejarInicioSesion}>
+            <Text style={estilos.textoBoton}>
+              Iniciar sesión
+            </Text>
+          </Pressable>
 
-          <View style={estilos.campo}>
 
-            <Text style={estilos.icono}>
-              ▣
+          {/* texto de error */}
+          <Text style={estilos.error}>{error}</Text>
+
+
+          {/* REGISTRO DE USUARIO */}
+          <View style={estilos.seccionRegistro}>
+
+            <Text style={estilos.textoRegistro}>
+              ¿No tienes cuenta?
             </Text>
 
-            <TextInput
-              style={estilos.entrada}
-              placeholder="Ingresa tu contraseña"
-              placeholderTextColor="#A0A0A0"
-              secureTextEntry={true}
-              editable={false}
-            />
-
-            <Text style={estilos.iconoOjo}>
-              ◉
-            </Text>
+            <Pressable onPress={() => { router.push("/registro") }}>
+              <Text style={estilos.enlaceRegistro}>
+                Regístrate
+              </Text>
+            </Pressable>
 
           </View>
 
+        </ScrollView>
 
-          {/* RECUPERAR CONTRASEÑA */}
-          <Text style={estilos.recuperar}>
-            ¿Olvidaste tu contraseña?
-          </Text>
-
-        </View>
-
-
-        {/* BOTÓN DE INICIO DE SESIÓN */}
-        <View style={estilos.boton}>
-
-          <Text style={estilos.textoBoton}>
-            Iniciar sesión
-          </Text>
-
-        </View>
-
-
-        {/* REGISTRO DE USUARIO */}
-        <View style={estilos.seccionRegistro}>
-
-          <Text style={estilos.textoRegistro}>
-            ¿No tienes cuenta?
-          </Text>
-
-          <Text style={estilos.enlaceRegistro}>
-            Regístrate
-          </Text>
-
-        </View>
-
-      </ScrollView>
+      </KeyboardAvoidingView>
 
     </SafeAreaView>
   );
@@ -197,12 +256,20 @@ const estilos = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
 
-contenido: {
-  flexGrow: 1,
-  paddingHorizontal: 25,
-  paddingTop: 90,
-  paddingBottom: 30,
-},
+  teclado: {
+    flex: 1,
+  },
+
+  contenido: {
+    flexGrow: 1,
+    paddingHorizontal: 25,
+    paddingTop: 90,
+    paddingBottom: 30,
+  },
+
+  error: {
+    color: '#ff0000ff',
+  },
 
   // LOGOTIPO
   seccionLogo: {
