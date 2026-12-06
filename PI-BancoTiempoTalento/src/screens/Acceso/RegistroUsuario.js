@@ -6,6 +6,7 @@
 import { router } from 'expo-router';
 import React, { useState } from 'react';
 import {
+  Alert,
   View,
   Pressable,
   Text,
@@ -18,6 +19,8 @@ import {
   StyleSheet
 } from 'react-native';
 import CheckBox from 'expo-checkbox';
+import { registrarUsuario } from '../../bancoRepository';
+import { usuarioDuplicado, validarContraseña, validarCorreo, validarNombre, validarTelefono } from '../../bancoService';
 
 
 // ======================================================
@@ -35,7 +38,64 @@ export default function RegistroUsuario() {
   const [contraseñaConfirmacion, setContraseñaConfirmacion] = useState("");
   const [contraseñaVisible, setContraseñaVisible] = useState(false);
 
+
   const [terminosChecked, setTerminosChecked] = useState(false);
+
+  // State para mostrar los errores relacionados con el registro que provengan de la base de datos
+  const [errorRegistro, setErrorRegistro] = useState("");
+
+  const registrar = async () => {
+    // Validar el nombre y que el usuario no exista ya
+    const validacionNombre = validarNombre(nombre);
+    if (!validacionNombre.ok) {
+      Alert.alert("Error", "- " + validacionNombre.errores.join("- "), [{ text: 'Aceptar', onclick: () => null }]);
+      return;
+    }
+    else if (await usuarioDuplicado(correo, telefono)) {
+      Alert.alert("Error", "Este usuario ya está registrado.", [{ text: 'Aceptar', onclick: () => null }]);
+      return;
+    }
+
+    // Validación del correo
+    if (!validarCorreo(correo)) {
+      Alert.alert("Error", "El formato del correo no es correcto.", [{ text: 'Aceptar', onclick: () => null }]);
+      return;
+    }
+
+    // Validación del teléfono
+    const validacionTelefono = validarTelefono(telefono);
+    if (!validacionTelefono.ok) {
+      Alert.alert("Error", "- " + validacionTelefono.errores.join("- "), [{ text: 'Aceptar', onclick: () => null }]);
+      return;
+    }
+
+    // Validaciones de la contraseña
+    if (contraseña === contraseñaConfirmacion) {
+      if (!validarContraseña(contraseña)) {
+        Alert.alert("Error", "Las contraseña debe tener por lo menos 8 caracteres, un número, una mayúscula, una minúscula y un carácter especial.", [{ text: 'Aceptar', onclick: () => null }]);
+        return;
+      }
+    }
+    else {
+      Alert.alert("Error", "Las contraseñas no coinciden.", [{ text: 'Aceptar', onclick: () => null }]);
+      return;
+    }
+
+    // Validar que los términos se hayan revisado
+    if (!terminosChecked) {
+      Alert.alert("Error", "Debes aceptar los términos antes de registrarte.", [{ text: 'Aceptar', onclick: () => null }]);
+      return;
+    }
+
+    // Y si se pasan las validaciones, registrar al usuario
+    const resultado = await registrarUsuario(nombre, correo, telefono, contraseña);
+    if (resultado.ok) {
+      Alert.alert("Notificación", "Usuario registrado exitosamente.", [{ text: 'Aceptar', onPress: () => router.replace("/login") }]);
+    }
+    else {
+      setErrorRegistro(resultado.error);
+    }
+  };
 
   return (
 
@@ -278,13 +338,16 @@ export default function RegistroUsuario() {
 
 
           {/* BOTÓN CREAR CUENTA */}
-          <View style={estilos.boton}>
+          <Pressable style={estilos.boton} onPress={registrar}>
 
             <Text style={estilos.textoBoton}>
               Crear cuenta
             </Text>
 
-          </View>
+          </Pressable>
+
+          {/* Mensaje de error de registro */}
+          <Text style={estilos.error}>{errorRegistro}</Text>
 
 
           {/* ACCESO AL INICIO DE SESIÓN */}
@@ -332,6 +395,10 @@ const estilos = StyleSheet.create({
     paddingHorizontal: 25,
     paddingTop: 12,
     paddingBottom: 25,
+  },
+
+  error: {
+    color: "#ff0000ff",
   },
 
   // FLECHA DE REGRESO

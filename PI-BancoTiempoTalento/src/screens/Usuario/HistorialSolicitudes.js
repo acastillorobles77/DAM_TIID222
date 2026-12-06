@@ -9,6 +9,7 @@ import {
   StatusBar,
   Pressable,
 } from 'react-native';
+import { router } from 'expo-router';
 
 export default function HistorialSolicitudes() {
 
@@ -127,17 +128,6 @@ export default function HistorialSolicitudes() {
   return (
     <View style={estilos.contenedorPrincipal}>
       <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
-
-      {/* Encabezado de la pantalla */}
-      <View style={estilos.encabezado}>
-        <Text style={estilos.flechaRegreso}>‹</Text>
-
-        <Text style={estilos.tituloPrincipal}>
-          Historial
-        </Text>
-
-        <View style={estilos.espacioEncabezado} />
-      </View>
 
       {/* Filtros por estado */}
       <View style={estilos.seccionFiltros}>

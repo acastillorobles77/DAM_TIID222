@@ -1,4 +1,3 @@
-
 import React, { useState } from 'react';
 import {
   View,
@@ -56,17 +55,6 @@ export default function GestionarUsuarios() {
     <View style={estilos.contenedorPrincipal}>
       <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
 
-      {/* Encabezado de la pantalla */}
-      <View style={estilos.encabezado}>
-        <Text style={estilos.flechaRegreso}>‹</Text>
-
-        <Text style={estilos.tituloPrincipal}>
-          Gestionar usuarios
-        </Text>
-
-        <View style={estilos.espacioEncabezado} />
-      </View>
-
       <ScrollView
         style={estilos.contenido}
         keyboardShouldPersistTaps="handled"
@@ -112,7 +100,7 @@ export default function GestionarUsuarios() {
               style={[
                 estilos.tarjetaUsuario,
                 usuarioSeleccionado === usuario.id &&
-                  estilos.tarjetaSeleccionada,
+                estilos.tarjetaSeleccionada,
               ]}
               onPress={() => setUsuarioSeleccionado(usuario.id)}
             >

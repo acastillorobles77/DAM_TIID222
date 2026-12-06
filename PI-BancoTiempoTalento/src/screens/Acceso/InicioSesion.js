@@ -43,16 +43,16 @@ export default function InicioSesion() {
         let dest = "";
         switch (usuario.rol) {
           case "Usuario":
-            dest = "/(tabs-usuario)/inicio";
+            dest = "/(usuario)/(tabs)/inicio";
             break;
           case "Administrador":
-            dest = "/(tabs-admin)/inicio";
+            dest = "/(admin)/(stack)/inicio";
             break;
           case "Superusuario":
-            dest = "/(tabs-superuser)/inicio";
+            dest = "/(superusuario)/(tabs)/inicio";
             break;
         }
-        const params = { id: usuario.id_usuario, nombre: usuario.nombre };
+        const params = { id: usuario.id_usuario };
         Alert.alert("Usuario autenticado", `Bienvenido, ${usuario.nombre}.`, [{ text: 'Aceptar', onPress: () => router.replace({ pathname: dest, params: params }) }]);
       }
       else {

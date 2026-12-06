@@ -1,16 +1,47 @@
-import React, { useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useCallback, useState } from 'react';
+import { ActivityIndicator, Alert, BackHandler, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { conectarBD } from '../../database';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { obtenerUsuarioPorId } from '../../bancoRepository';
 
 export default function InicioSuperusuario() {
 
-    const { id, nombre } = useLocalSearchParams();
+    const { id } = useLocalSearchParams();
 
+    const [nombre, setNombre] = useState("");
     const [cargando, setCargando] = useState(false);
     const [consulta, setConsulta] = useState("");
     const [estiloResultado, setEstiloResultado] = useState(estilos.entrada);
     const [resultadoConsulta, setResultadoConsulta] = useState("");
+
+    useFocusEffect(
+        useCallback(() => {
+            const cargarUsuario = async () => {
+                const resultado = await obtenerUsuarioPorId(id);
+                const usuario = resultado.usuario;
+                if (!usuario) {
+                    Alert.alert("Problema con el usuario", resultado.error, [{ text: 'Aceptar' }]);
+                }
+                else {
+                    setNombre(usuario.nombre_completo);
+                }
+            };
+
+            if (id) {
+                cargarUsuario();
+            }
+
+            const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+                Alert.alert("Advertencia", "¿Deseas cerrar sesión?", [
+                    { text: 'Cancelar' },
+                    { text: 'Aceptar', onPress: () => router.replace("/login") }
+                ]);
+                return true; // evita el comportamiento por defecto
+            });
+
+            return () => sub.remove();
+        }, [id])
+    );
 
     const ejecutarConsulta = async () => {
         if (!consulta.trim()) return;
@@ -30,7 +61,7 @@ export default function InicioSuperusuario() {
                 setResultadoConsulta(JSON.stringify(filas, null, 2));
             } else {
                 setResultadoConsulta(
-                    `Consulta ejecutada con éxito.\nFilas afectadas: ${result.changes}\nÚltimo ID insertado: ${result.lastInsertRowId}`
+                    `Consulta ejecutada con éxito.\nFilas afectadas: ${result.changes}\nÚltimo ID insertado o modificado: ${result.lastInsertRowId}`
                 );
             }
 

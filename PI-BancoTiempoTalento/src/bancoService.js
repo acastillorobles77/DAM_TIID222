@@ -1,9 +1,10 @@
 import { ToastAndroid } from "react-native";
 import { conectarBD } from "./database";
 
-const EDAD_MINIMA = 1;
-const EDAD_MAXIMA = 120;
 const SOLO_LETRAS = /^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ\s]+$/;
+const regexCorreo = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+const regexSoloNumeros = /^\d+$/;
+const regexPassword = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).{8,}$/;
 
 export const usuarioDuplicado = async (correo, telefono) => {
     const bd = await conectarBD();
@@ -24,7 +25,7 @@ export const usuarioDuplicado = async (correo, telefono) => {
     }
 };
 
-export const validarUsuario = (nombre, edad) => {
+export const validarNombre = (nombre) => {
     let resultado = { ok: false, errores: [] };
 
     const nombreLimpio = String(nombre ?? '').trim(); // comprobamos si el nombre es diferente de null o undefined, si es así lo conservamos, caso contrario devolvemos una cadena vacía; y finalmente le quitamos los espacios al inicio y al final
@@ -35,12 +36,25 @@ export const validarUsuario = (nombre, edad) => {
     } else if (!SOLO_LETRAS.test(nombreLimpio)) {
         resultado.errores.push('El nombre solo puede contener letras y espacios.');
     }
-
-    const edadTexto = String(edad ?? '').trim();
-    const edadNumero = Number(edadTexto);
-    if (edadNumero < EDAD_MINIMA || edadNumero > EDAD_MAXIMA) {
-        resultado.errores.push(`La edad debe estar entre ${EDAD_MINIMA} y ${EDAD_MAXIMA}.`);
-    }
-    resultado.ok = resultado.errores.length == 0;
+    resultado.ok = resultado.errores.length === 0;
     return resultado;
 };
+
+export const validarCorreo = (correo) => regexCorreo.test(String(correo ?? '').trim());
+
+export const validarTelefono = (telefono) => {
+    let resultado = { ok: false, errores: [] };
+    if (!telefono.trim()) {
+        resultado.errores.push("El teléfono es obligatorio.");
+    }
+    else if (!regexSoloNumeros.test(telefono)) {
+        resultado.errores.push("Solo se permiten números en este campo.");
+    }
+    else if (telefono.length !== 10) {
+        resultado.errores.push("La longitud del teléfono debe ser exactamente de 10 caracteres.");
+    }
+    resultado.ok = resultado.errores.length === 0;
+    return resultado;
+};
+
+export const validarContraseña = (contraseña) => regexPassword.test(contraseña);

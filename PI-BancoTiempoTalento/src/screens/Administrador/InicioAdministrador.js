@@ -1,17 +1,51 @@
-import { useLocalSearchParams } from 'expo-router';
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import {
+  Alert,
   View,
   Text,
   ScrollView,
   StyleSheet,
   StatusBar,
+  BackHandler,
+  Pressable,
 } from 'react-native';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { obtenerUsuarioPorId } from '../../bancoRepository';
 
 export default function InicioAdministrador() {
 
   // Esta sección contiene la información del administrador.
-  const { id, nombre } = useLocalSearchParams();
+  const { id } = useLocalSearchParams();
+
+  const [nombre, setNombre] = useState("");
+
+  useFocusEffect(
+    useCallback(() => {
+      const cargarUsuario = async () => {
+        const resultado = await obtenerUsuarioPorId(id);
+        const usuario = resultado.usuario;
+        if (!usuario) {
+          Alert.alert("Problema con el usuario", resultado.error, [{ text: 'Aceptar' }]);
+        } else {
+          setNombre(usuario.nombre_completo);
+        }
+      };
+
+      if (id) {
+        cargarUsuario();
+      }
+
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        Alert.alert("Advertencia", "¿Deseas cerrar sesión?", [
+          { text: 'Cancelar' },
+          { text: 'Aceptar', onPress: () => router.replace("/login") }
+        ]);
+        return true; // evita el comportamiento por defecto
+      });
+
+      return () => sub.remove();
+    }, [id])
+  );
 
   // Esta sección contiene las opciones principales del administrador.
   const opciones = [
@@ -22,6 +56,7 @@ export default function InicioAdministrador() {
       icono: '▥',
       color: '#EAF2FF',
       colorIcono: '#3978C8',
+      ruta: "/estadisticas",
     },
     {
       id: 2,
@@ -30,6 +65,7 @@ export default function InicioAdministrador() {
       icono: '♟',
       color: '#E8F7ED',
       colorIcono: '#29945A',
+      ruta: "/gestionarusuarios",
     },
     {
       id: 3,
@@ -38,6 +74,16 @@ export default function InicioAdministrador() {
       icono: '▤',
       color: '#F2EAFE',
       colorIcono: '#8254B9',
+      ruta: "/administrarserviciosaprovacion",
+    },
+    {
+      id: 4,
+      nombre: 'Administrar categorías',
+      descripcion: 'Gestiona las categorías de la plataforma',
+      icono: '▤',
+      color: '#fef6eaff',
+      colorIcono: '#b96a54ff',
+      ruta: "/gestionarcategorias",
     },
   ];
 
@@ -59,7 +105,7 @@ export default function InicioAdministrador() {
 
           <View style={estilos.informacionAdministrador}>
             <Text style={estilos.nombreAdministrador}>
-              {nombre}
+              Bienvenido, {nombre}
             </Text>
 
             <Text style={estilos.descripcionAdministrador}>
@@ -73,9 +119,10 @@ export default function InicioAdministrador() {
         <View style={estilos.listaOpciones}>
 
           {opciones.map((opcion) => (
-            <View
+            <Pressable
               key={opcion.id}
               style={estilos.tarjetaOpcion}
+              onPress={() => router.push(opcion.ruta)}
             >
 
               {/* Icono de la opción */}
@@ -111,7 +158,7 @@ export default function InicioAdministrador() {
               {/* Indicador visual de acceso */}
               <Text style={estilos.flechaOpcion}>›</Text>
 
-            </View>
+            </Pressable>
           ))}
 
         </View>

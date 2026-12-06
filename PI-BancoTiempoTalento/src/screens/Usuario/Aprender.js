@@ -1,4 +1,5 @@
 
+import { router } from 'expo-router';
 import React from 'react';
 import {
   View,
@@ -7,6 +8,7 @@ import {
   ScrollView,
   StyleSheet,
   StatusBar,
+  Pressable,
 } from 'react-native';
 
 export default function Aprender() {
@@ -20,6 +22,7 @@ export default function Aprender() {
       icono: '⌕',
       color: '#EAF2FF',
       colorIcono: '#3978C8',
+      ruta: "/aprender",
     },
     {
       nombre: 'Administrar mis servicios',
@@ -27,6 +30,7 @@ export default function Aprender() {
       icono: '▤',
       color: '#E8F7ED',
       colorIcono: '#29945A',
+      ruta: "/administrarservicios",
     },
   ];
 
@@ -70,12 +74,6 @@ export default function Aprender() {
     <View style={estilos.contenedorPrincipal}>
       <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
 
-      {/* Encabezado de la pantalla */}
-      <View style={estilos.encabezado}>
-        <Text style={estilos.flechaRegreso}>‹</Text>
-        <Text style={estilos.tituloPrincipal}>Aprender</Text>
-      </View>
-
       <ScrollView
         style={estilos.contenido}
         showsVerticalScrollIndicator={false}
@@ -95,9 +93,10 @@ export default function Aprender() {
         {/* Opciones principales */}
         <View style={estilos.seccionOpciones}>
           {opciones.map((opcion, indice) => (
-            <View
+            <Pressable
               key={indice}
               style={estilos.tarjetaOpcion}
+              onPress={() => router.push(opcion.ruta)}
             >
               <View
                 style={[
@@ -126,7 +125,7 @@ export default function Aprender() {
               </View>
 
               <Text style={estilos.flechaOpcion}>›</Text>
-            </View>
+            </Pressable>
           ))}
         </View>
 
@@ -135,7 +134,9 @@ export default function Aprender() {
 
           <View style={estilos.encabezadoSeccion}>
             <Text style={estilos.tituloSeccion}>Categorías</Text>
-            <Text style={estilos.textoVerTodas}>Ver todas</Text>
+            <Pressable onPress={() => router.push("/categorias")}>
+              <Text style={estilos.textoVerTodas}>Ver todas</Text>
+            </Pressable>
           </View>
 
           <ScrollView
@@ -192,30 +193,6 @@ export default function Aprender() {
 
       </ScrollView>
 
-      {/* Barra inferior de navegación visual */}
-      <View style={estilos.barraInferior}>
-
-        <View style={estilos.opcionNavegacion}>
-          <Text style={estilos.iconoNavegacion}>⌂</Text>
-          <Text style={estilos.textoNavegacion}>Inicio</Text>
-        </View>
-
-        <View style={estilos.opcionNavegacion}>
-          <Text style={estilos.iconoActivo}>▦</Text>
-          <Text style={estilos.textoActivo}>Categorías</Text>
-        </View>
-
-        <View style={estilos.opcionNavegacion}>
-          <Text style={estilos.iconoNavegacion}>◷</Text>
-          <Text style={estilos.textoNavegacion}>Historial</Text>
-        </View>
-
-        <View style={estilos.opcionNavegacion}>
-          <Text style={estilos.iconoNavegacion}>♙</Text>
-          <Text style={estilos.textoNavegacion}>Perfil</Text>
-        </View>
-
-      </View>
     </View>
   );
 }

@@ -1,6 +1,6 @@
 
-import { useLocalSearchParams } from 'expo-router';
-import React from 'react';
+import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -8,8 +8,12 @@ import {
   ScrollView,
   SafeAreaView,
   StatusBar,
-  StyleSheet
+  StyleSheet,
+  Pressable,
+  Alert,
+  BackHandler,
 } from 'react-native';
+import { obtenerUsuarioPorId } from '../../bancoRepository';
 
 // ======================================================
 // 1. ZONA DE IMPORTACIONES
@@ -26,7 +30,43 @@ import {
 
 export default function InicioUsuario() {
 
-  const { id, nombre } = useLocalSearchParams();
+  const { id } = useLocalSearchParams();
+  const [nombre, setNombre] = useState("");
+  const [creditos, setCreditos] = useState(0);
+
+  // hook para cargar créditos y salir (botón o gesto atrás)
+  useFocusEffect(
+    useCallback(() => {
+      const cargarUsuario = async () => {
+        const resultado = await obtenerUsuarioPorId(id);
+        const usuario = resultado.usuario;
+        if (!usuario) {
+          Alert.alert("Problema con el usuario", resultado.error, [{ text: 'Aceptar' }]);
+        } else {
+          setNombre(usuario.nombre_completo);
+          setCreditos(usuario.creditos);
+        }
+      };
+
+      if (id) {
+        cargarUsuario();
+      }
+
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        Alert.alert("Advertencia", "¿Deseas cerrar sesión?", [
+          { text: 'Cancelar' },
+          { text: 'Aceptar', onPress: () => router.replace("/login") }
+        ]);
+        return true; // evita el comportamiento por defecto
+      });
+
+      return () => sub.remove();
+    }, [id])
+  );
+
+  const screenAprender = () => {
+    router.push({ pathname: "/aprender", params: { id: id } });
+  };
 
   return (
 
@@ -44,6 +84,10 @@ export default function InicioUsuario() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
+
+        <View style={estilos.encabezado}>
+          <Text style={estilos.tituloPrincipal}>Inicio</Text>
+        </View>
 
         {/* ENCABEZADO DEL USUARIO */}
         <View style={estilos.encabezado}>
@@ -103,7 +147,7 @@ export default function InicioUsuario() {
             <View style={estilos.filaCreditos}>
 
               <Text style={estilos.cantidadCreditos}>
-                12
+                {creditos}
               </Text>
 
               <Text style={estilos.textoCreditos}>
@@ -160,8 +204,7 @@ export default function InicioUsuario() {
 
 
             {/* TARJETA APRENDER */}
-            <View style={estilos.tarjetaAprender}>
-
+            <Pressable style={estilos.tarjetaAprender} onPress={screenAprender}>
               <Text style={estilos.iconoAprender}>
                 📖
               </Text>
@@ -179,8 +222,7 @@ export default function InicioUsuario() {
                   +
                 </Text>
               </View>
-
-            </View>
+            </Pressable>
 
           </View>
 
@@ -282,7 +324,7 @@ export default function InicioUsuario() {
 
       </ScrollView>
 
-    </SafeAreaView>
+    </SafeAreaView >
 
   );
 
@@ -505,6 +547,12 @@ const estilos = StyleSheet.create({
     color: '#278A47',
     fontSize: 19,
     fontWeight: 'bold',
+  },
+
+  tituloPrincipal: {
+    fontSize: 23,
+    fontWeight: 'bold',
+    color: '#222222',
   },
 
 

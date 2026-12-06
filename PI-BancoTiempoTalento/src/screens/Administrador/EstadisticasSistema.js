@@ -82,17 +82,6 @@ export default function EstadisticasSistema() {
     <View style={estilos.contenedorPrincipal}>
       <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
 
-      {/* Encabezado de la pantalla */}
-      <View style={estilos.encabezado}>
-        <Text style={estilos.flechaRegreso}>‹</Text>
-
-        <Text style={estilos.tituloPrincipal}>
-          Estadísticas
-        </Text>
-
-        <View style={estilos.espacioEncabezado} />
-      </View>
-
       <ScrollView
         style={estilos.contenido}
         showsVerticalScrollIndicator={false}

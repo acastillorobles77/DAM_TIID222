@@ -1,5 +1,6 @@
 
-import React from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
@@ -7,34 +8,55 @@ import {
   StyleSheet,
   StatusBar,
 } from 'react-native';
+import { obtenerRolDeUsuario, obtenerUsuarioPorId } from '../../bancoRepository';
 
 export default function MisDatos() {
 
-  // Esta sección contiene la información personal del usuario.
-  const usuario = {
-    nombreUsuario: 'Usuario',
-    nombreCompleto: 'Carlos Ruiz',
-    correo: 'carlos.ruiz@email.com',
-    tipoUsuario: 'Estudiante',
-    fechaRegistro: '15 de septiembre de 2026',
-    contrasena: '••••••••',
-    creditos: 250,
-  };
+  const { id } = useLocalSearchParams();
+
+  const [nombre, setNombre] = useState("No disponible");
+  const [correo, setCorreo] = useState("No disponible");
+  const [telefono, setTelefono] = useState("No disponible");
+  const [rol, setRol] = useState("No disponible");
+  const [fechaRegistro, setFechaRegistro] = useState("No disponible");
+  const [creditos, setCreditos] = useState(0);
+
+
+  useFocusEffect(
+    useCallback(
+      () => {
+        const cargarUsuario = async () => {
+          const resultado = await obtenerUsuarioPorId(id);
+          const usuario = resultado.usuario;
+          const resultadoRol = await obtenerRolDeUsuario(id);
+          const nombreRol = resultadoRol.rol;
+          if (!usuario) {
+            Alert.alert("Problema con el usuario", resultado.error, [{ text: 'Aceptar' }]);
+          } else {
+            setNombre(usuario.nombre_completo);
+            setCorreo(usuario.correo);
+            setTelefono(usuario.telefono);
+            setFechaRegistro(usuario.fecha_registro);
+            setCreditos(usuario.creditos);
+          }
+          if (nombreRol) {
+            setRol(nombreRol);
+          }
+        };
+
+        if (id) {
+          cargarUsuario();
+        }
+        else {
+          Alert.alert("Error", "No hay un id de usuario", [{ text: 'Aceptar' }]);
+        }
+      },
+      [id]),
+  );
 
   return (
     <View style={estilos.contenedorPrincipal}>
       <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
-
-      {/* Encabezado de la pantalla */}
-      <View style={estilos.encabezado}>
-        <Text style={estilos.flechaRegreso}>‹</Text>
-
-        <Text style={estilos.tituloPrincipal}>
-          Mis datos
-        </Text>
-
-        <View style={estilos.espacioEncabezado} />
-      </View>
 
       <ScrollView
         style={estilos.contenido}
@@ -50,7 +72,7 @@ export default function MisDatos() {
 
           <View style={estilos.informacionUsuario}>
             <Text style={estilos.nombreUsuario}>
-              {usuario.nombreUsuario}
+              {nombre}
             </Text>
 
             <Text style={estilos.textoSecundario}>
@@ -70,7 +92,7 @@ export default function MisDatos() {
             <Text style={estilos.iconoCampo}>♙</Text>
 
             <Text style={estilos.textoCampo}>
-              {usuario.nombreCompleto}
+              {nombre}
             </Text>
           </View>
         </View>
@@ -85,7 +107,22 @@ export default function MisDatos() {
             <Text style={estilos.iconoCampo}>✉</Text>
 
             <Text style={estilos.textoCampo}>
-              {usuario.correo}
+              {correo}
+            </Text>
+          </View>
+        </View>
+
+        {/* Teléfono */}
+        <View style={estilos.seccionCampo}>
+          <Text style={estilos.etiquetaCampo}>
+            Número de teléfono
+          </Text>
+
+          <View style={estilos.campoInformacion}>
+            <Text style={estilos.iconoCampo}>📞</Text>
+
+            <Text style={estilos.textoCampo}>
+              {telefono}
             </Text>
           </View>
         </View>
@@ -100,7 +137,7 @@ export default function MisDatos() {
             <Text style={estilos.iconoCampo}>♙</Text>
 
             <Text style={estilos.textoCampo}>
-              {usuario.tipoUsuario}
+              {rol}
             </Text>
 
             <Text style={estilos.flechaCampo}>⌄</Text>
@@ -117,25 +154,8 @@ export default function MisDatos() {
             <Text style={estilos.iconoCampo}>▦</Text>
 
             <Text style={estilos.textoCampo}>
-              {usuario.fechaRegistro}
+              {fechaRegistro}
             </Text>
-          </View>
-        </View>
-
-        {/* Contraseña protegida */}
-        <View style={estilos.seccionCampo}>
-          <Text style={estilos.etiquetaCampo}>
-            Contraseña
-          </Text>
-
-          <View style={estilos.campoInformacion}>
-            <Text style={estilos.iconoCampo}>♙</Text>
-
-            <Text style={estilos.textoCampo}>
-              {usuario.contrasena}
-            </Text>
-
-            <Text style={estilos.iconoSeguridad}>◉</Text>
           </View>
         </View>
 
@@ -153,7 +173,7 @@ export default function MisDatos() {
 
             <View style={estilos.informacionCreditos}>
               <Text style={estilos.cantidadCreditos}>
-                {usuario.creditos}
+                {creditos}
               </Text>
 
               <Text style={estilos.textoCreditos}>

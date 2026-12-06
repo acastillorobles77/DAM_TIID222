@@ -38,7 +38,6 @@ export default function RegistrarServicio() {
   ];
 
   const duraciones = [
-    '30 minutos',
     '1 hora',
     '2 horas',
     '3 horas',
@@ -79,17 +78,6 @@ export default function RegistrarServicio() {
   return (
     <View style={estilos.contenedorPrincipal}>
       <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
-
-      {/* Encabezado de la pantalla */}
-      <View style={estilos.encabezado}>
-        <Text style={estilos.flechaRegreso}>‹</Text>
-
-        <Text style={estilos.tituloPrincipal}>
-          Registrar servicio
-        </Text>
-
-        <View style={estilos.espacioEncabezado} />
-      </View>
 
       <ScrollView
         style={estilos.contenido}

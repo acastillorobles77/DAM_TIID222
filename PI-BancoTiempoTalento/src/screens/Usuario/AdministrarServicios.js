@@ -1,4 +1,5 @@
 
+import { router } from 'expo-router';
 import React, { useState } from 'react';
 import {
   View,
@@ -87,24 +88,13 @@ export default function AdministrarServicios() {
     <View style={estilos.contenedorPrincipal}>
       <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
 
-      {/* Encabezado de la pantalla */}
-      <View style={estilos.encabezado}>
-        <Text style={estilos.flechaRegreso}>‹</Text>
-
-        <Text style={estilos.tituloPrincipal}>
-          Administrar mis servicios
-        </Text>
-
-        <View style={estilos.espacioEncabezado} />
-      </View>
-
       <ScrollView
         style={estilos.contenido}
         showsVerticalScrollIndicator={false}
       >
 
         {/* Botón para registrar un servicio nuevo */}
-        <Pressable style={estilos.botonRegistrar}>
+        <Pressable style={estilos.botonRegistrar} onPress={() => router.push("/registrarservicio")}>
           <Text style={estilos.simboloRegistrar}>＋</Text>
           <Text style={estilos.textoBotonRegistrar}>
             Registrar nuevo servicio

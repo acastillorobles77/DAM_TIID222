@@ -99,9 +99,11 @@ export default function AdministrarServiciosAprobacion() {
       setServicios((listaActual) =>
         listaActual.map((servicio) =>
           servicio.id === servicioSeleccionado.id
-            ? { ...servicio, estado: accionSeleccionada === 'Aprobar'
+            ? {
+              ...servicio, estado: accionSeleccionada === 'Aprobar'
                 ? 'Aprobado'
-                : 'Denegado' }
+                : 'Denegado'
+            }
             : servicio
         )
       );
@@ -138,17 +140,6 @@ export default function AdministrarServiciosAprobacion() {
   return (
     <View style={estilos.contenedorPrincipal}>
       <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
-
-      {/* Encabezado de la pantalla */}
-      <View style={estilos.encabezado}>
-        <Text style={estilos.flechaRegreso}>‹</Text>
-
-        <Text style={estilos.tituloPrincipal}>
-          Administrar servicios
-        </Text>
-
-        <View style={estilos.espacioEncabezado} />
-      </View>
 
       <ScrollView
         style={estilos.contenido}
