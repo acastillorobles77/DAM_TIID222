@@ -8,6 +8,7 @@ export default function TabsLayoutAdmin() {
             <Stack.Screen name="estadisticas" options={{ title: 'Estadísticas de la plataforma' }} />
             <Stack.Screen name="gestionarcategorias" options={{ title: 'Gestionar categorías' }} />
             <Stack.Screen name="gestionarusuarios" options={{ title: 'Gestionar usuarios' }} />
+            <Stack.Screen name="modificardatosusuario" options={{ title: "Modificar datos" }} />
         </Stack>
     );
 }

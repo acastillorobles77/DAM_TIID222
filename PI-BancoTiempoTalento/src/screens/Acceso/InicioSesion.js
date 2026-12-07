@@ -160,6 +160,7 @@ export default function InicioSesion() {
 
               <TextInput
                 style={estilos.entrada}
+                keyboardType='email-address'
                 placeholder="Ingresa tu correo electrónico"
                 placeholderTextColor="#A0A0A0"
                 value={correo}

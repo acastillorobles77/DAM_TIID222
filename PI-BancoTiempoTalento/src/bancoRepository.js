@@ -1,5 +1,7 @@
 import { conectarBD } from "./database";
 
+// Operaciones de usuarios
+
 export const registrarUsuario = async (nombre, correo, telefono, contraseña) => {
     const bd = await conectarBD();
     let resultado = { ok: false, error: "" };
@@ -42,6 +44,29 @@ export const iniciarSesion = async (correo, contraseña) => {
     return resultado;
 };
 
+export const obtenerUsuarios = async () => {
+    const bd = await conectarBD();
+    const statement = await bd.prepareAsync("select * from usuarios");
+    let resultado = { usuarios: null, error: "" };
+    try {
+        const result = await statement.executeAsync();
+        const rows = await result.getAllAsync();
+        if (rows) {
+            resultado.usuarios = rows;
+        }
+    }
+    catch (err) {
+        resultado.error = err.message;
+    }
+    finally {
+        try {
+            await statement.finalizeAsync();
+        }
+        catch { }
+    }
+    return resultado;
+};
+
 export const obtenerUsuarioPorId = async (id) => {
     let resultado = { usuario: null, error: "" };
     let statement = null;
@@ -77,6 +102,28 @@ export const obtenerRolDeUsuario = async (id_usuario) => {
         if (row) {
             resultado.rol = row.rol;
         }
+    }
+    catch (err) {
+        resultado.error = err.message;
+    }
+    finally {
+        try {
+            await statement.finalizeAsync();
+        } catch { }
+    }
+    return resultado;
+};
+
+
+// Operaciones de categorías
+
+export const obtenerCategorias = async () => {
+    const bd = await conectarBD();
+    const statement = await bd.prepareAsync("select * from categorias");
+    let resultado = { categorias: null, error: "" };
+    try {
+        const result = await statement.executeAsync();
+        resultado.categorias = await result.getAllAsync();
     }
     catch (err) {
         resultado.error = err.message;

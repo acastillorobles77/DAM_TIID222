@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
@@ -8,32 +8,32 @@ import {
   StatusBar,
   Pressable,
 } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { obtenerUsuarios } from '../../bancoRepository';
 
 export default function GestionarUsuarios() {
 
-  // Esta sección contiene los usuarios registrados en el sistema.
-  const usuarios = [
-    {
-      id: 1,
-      nombre: 'Usuario 1',
-      correo: 'usuario1@email.com',
-    },
-    {
-      id: 2,
-      nombre: 'Usuario 2',
-      correo: 'usuario2@email.com',
-    },
-    {
-      id: 3,
-      nombre: 'Usuario 3',
-      correo: 'usuario3@email.com',
-    },
-    {
-      id: 4,
-      nombre: 'Usuario 4',
-      correo: 'usuario4@email.com',
-    },
-  ];
+  const [usuarios, setUsuarios] = useState([]);
+
+  // hook para cargar usuarios al cargar la screen
+  useFocusEffect(
+    useCallback(() => {
+      const cargarUsuarios = async () => {
+        const resultadoUsuarios = await obtenerUsuarios();
+        if (resultadoUsuarios.usuarios) {
+          // le vamos a filtrar solo por los usuarios "normales", es decir, no admin ni superusuario.
+          setUsuarios(resultadoUsuarios.usuarios.filter((usuario) => {
+            return usuario.id_rol == 1;
+          }));
+        }
+        else {
+          setError(resultadoUsuarios.error);
+        }
+      };
+
+      cargarUsuarios();
+    }, [])
+  );
 
   // Esta sección controla el texto que se introduce en el buscador.
   const [busqueda, setBusqueda] = useState('');
@@ -41,12 +41,15 @@ export default function GestionarUsuarios() {
   // Esta sección identifica al usuario seleccionado.
   const [usuarioSeleccionado, setUsuarioSeleccionado] = useState(null);
 
+  // State para el error
+  const [error, setError] = useState("");
+
   // Esta función filtra los usuarios por nombre o correo.
   const usuariosFiltrados = usuarios.filter((usuario) => {
     const texto = busqueda.toLowerCase();
 
     return (
-      usuario.nombre.toLowerCase().includes(texto) ||
+      usuario.nombre_completo.toLowerCase().includes(texto) ||
       usuario.correo.toLowerCase().includes(texto)
     );
   });
@@ -96,13 +99,16 @@ export default function GestionarUsuarios() {
 
           {usuariosFiltrados.map((usuario) => (
             <Pressable
-              key={usuario.id}
+              key={usuario.id_usuario}
               style={[
                 estilos.tarjetaUsuario,
-                usuarioSeleccionado === usuario.id &&
+                usuarioSeleccionado === usuario.id_usuario &&
                 estilos.tarjetaSeleccionada,
               ]}
-              onPress={() => setUsuarioSeleccionado(usuario.id)}
+              onPress={() => {
+                setUsuarioSeleccionado(usuario.id_usuario);
+                router.push({ pathname: "/modificardatosusuario", params: { id_usuario: usuario.id_usuario } });
+              }}
             >
 
               {/* Avatar del usuario */}
@@ -114,7 +120,7 @@ export default function GestionarUsuarios() {
               <View style={estilos.informacionUsuario}>
 
                 <Text style={estilos.nombreUsuario}>
-                  {usuario.nombre}
+                  {usuario.nombre_completo}
                 </Text>
 
                 <Text style={estilos.correoUsuario}>
@@ -142,6 +148,9 @@ export default function GestionarUsuarios() {
 
         </View>
 
+        {/* Texto del error */}
+        <Text style={estilos.error}>{error}</Text>
+
       </ScrollView>
     </View>
   );
@@ -163,6 +172,10 @@ const estilos = StyleSheet.create({
     paddingHorizontal: 18,
     borderBottomWidth: 1,
     borderBottomColor: '#F0F0F0',
+  },
+
+  error: {
+    color: "#ff0000ff",
   },
 
   flechaRegreso: {

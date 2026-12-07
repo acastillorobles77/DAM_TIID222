@@ -45,7 +45,10 @@ insert or ignore into usuarios (nombre_completo, telefono, correo, contraseña, 
 create table if not exists categorias (
     id_categoria integer primary key,
     nombre varchar(100) not null unique, -- los nombres de cada categoría son únicos
-    descripcion varchar(255) not null -- dejamos un campo para la descripción de la categoría
+    descripcion varchar(255) not null, -- dejamos un campo para la descripción de la categoría
+    icono text not null,
+    color text not null,
+    color_icono text not null
 );
 
 -- tabla habilidades
