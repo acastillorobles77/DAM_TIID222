@@ -1,18 +1,109 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
   ScrollView,
   StyleSheet,
   StatusBar,
-  TouchableOpacity,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { obtenerEstadisticasSistema } from '../../bancoRepository';
 
-export default function EstadisticasSistema() {
-  const router = useRouter();
+const TAMANO_DONA = 112;
+const RADIO_DONA = TAMANO_DONA / 2;
 
+function GraficaDona({ categorias }) {
+  const sumaValores = categorias.reduce(
+    (acc, cat) => acc + (cat.total !== undefined ? cat.total : cat.porcentaje || 0),
+    0
+  );
+
+  const segmentos = [];
+  let colorUnico = null;
+
+  if (sumaValores > 0) {
+    let anguloAcumulado = 0;
+
+    categorias.forEach((cat) => {
+      const valor = cat.total !== undefined ? cat.total : cat.porcentaje || 0;
+      if (valor <= 0) return;
+
+      const angulo = (valor / sumaValores) * 360;
+      if (angulo >= 359.9) {
+        colorUnico = cat.color;
+        return;
+      }
+
+      if (angulo <= 180) {
+        segmentos.push({
+          inicio: anguloAcumulado,
+          barrido: angulo,
+          color: cat.color,
+        });
+      } else {
+        segmentos.push({
+          inicio: anguloAcumulado,
+          barrido: 180,
+          color: cat.color,
+        });
+        segmentos.push({
+          inicio: anguloAcumulado + 179.5,
+          barrido: angulo - 179.5,
+          color: cat.color,
+        });
+      }
+
+      anguloAcumulado += angulo;
+    });
+  }
+
+  return (
+    <View
+      style={[
+        estilos.graficaCircular,
+        colorUnico && { backgroundColor: colorUnico },
+      ]}
+    >
+      {!colorUnico &&
+        segmentos.map((seg, index) => (
+          <View
+            key={index}
+            style={[
+              estilos.capaSegmento,
+              { transform: [{ rotate: `${seg.inicio}deg` }] },
+            ]}
+          >
+            <View style={estilos.recorteDerecho}>
+              <View
+                style={[
+                  estilos.rotadorInterno,
+                  { transform: [{ rotate: `${seg.barrido}deg` }] },
+                ]}
+              >
+                <View
+                  style={[
+                    estilos.semicirculoIzquierdo,
+                    { backgroundColor: seg.color },
+                  ]}
+                />
+              </View>
+            </View>
+          </View>
+        ))}
+
+      <View style={estilos.centroGrafica}>
+        <Text style={estilos.porcentajeCentral}>
+          {sumaValores > 0 ? '100%' : '0%'}
+        </Text>
+        <Text style={estilos.textoCentral}>
+          {sumaValores > 0 ? 'Total' : 'Solicitudes'}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+export default function EstadisticasSistema() {
   const [totalUsuarios, setTotalUsuarios] = useState(0);
   const [serviciosAprobados, setServiciosAprobados] = useState(0);
   const [serviciosPendientes, setServiciosPendientes] = useState(0);
@@ -22,21 +113,23 @@ export default function EstadisticasSistema() {
   const [categorias, setCategorias] = useState([]);
   const [usuariosMejorValorados, setUsuariosMejorValorados] = useState([]);
 
-  useEffect(() => {
-    const cargarDatos = async () => {
-      const datos = await obtenerEstadisticasSistema();
-      setTotalUsuarios(datos.totalUsuarios);
-      setServiciosAprobados(datos.serviciosAprobados);
-      setServiciosPendientes(datos.serviciosPendientes);
-      setTotalIntercambios(datos.totalIntercambios);
-      setCreditosIntercambiados(datos.creditosIntercambiados);
-      setUsuariosRegistrados(datos.usuariosPorMes);
-      setCategorias(datos.categoriasDemandadas);
-      setUsuariosMejorValorados(datos.usuariosMejorValorados);
-    };
+  useFocusEffect(
+    useCallback(() => {
+      const cargarDatos = async () => {
+        const datos = await obtenerEstadisticasSistema();
+        setTotalUsuarios(datos.totalUsuarios);
+        setServiciosAprobados(datos.serviciosAprobados);
+        setServiciosPendientes(datos.serviciosPendientes);
+        setTotalIntercambios(datos.totalIntercambios);
+        setCreditosIntercambiados(datos.creditosIntercambiados);
+        setUsuariosRegistrados(datos.usuariosPorMes);
+        setCategorias(datos.categoriasDemandadas);
+        setUsuariosMejorValorados(datos.usuariosMejorValorados);
+      };
 
-    cargarDatos();
-  }, []);
+      cargarDatos();
+    }, [])
+  );
 
   // Esta función calcula la altura de las barras.
   const calcularAltura = (cantidad) => {
@@ -50,19 +143,6 @@ export default function EstadisticasSistema() {
   return (
     <View style={estilos.contenedorPrincipal}>
       <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
-
-      {/* Encabezado de la pantalla */}
-      <View style={estilos.encabezado}>
-        <TouchableOpacity onPress={() => router.back()}>
-          <Text style={estilos.flechaRegreso}>‹</Text>
-        </TouchableOpacity>
-
-        <Text style={estilos.tituloPrincipal}>
-          Estadísticas y reportes
-        </Text>
-
-        <View style={estilos.espacioEncabezado} />
-      </View>
 
       <ScrollView
         style={estilos.contenido}
@@ -204,12 +284,7 @@ export default function EstadisticasSistema() {
             </Text>
           ) : (
             <View style={estilos.contenedorDistribucion}>
-              <View style={estilos.graficaCircular}>
-                <View style={estilos.centroGrafica}>
-                  <Text style={estilos.porcentajeCentral}>100%</Text>
-                  <Text style={estilos.textoCentral}>Total</Text>
-                </View>
-              </View>
+              <GraficaDona categorias={categorias} />
 
               {/* Leyenda de categorías */}
               <View style={estilos.leyendaCategorias}>
@@ -537,22 +612,55 @@ const estilos = StyleSheet.create({
   },
 
   graficaCircular: {
-    width: 112,
-    height: 112,
-    borderRadius: 56,
-    borderWidth: 14,
-    borderTopColor: '#3989D8',
-    borderRightColor: '#35A879',
-    borderBottomColor: '#A17BD5',
-    borderLeftColor: '#E6AD52',
+    width: TAMANO_DONA,
+    height: TAMANO_DONA,
+    borderRadius: RADIO_DONA,
+    backgroundColor: '#E8ECF2',
+    overflow: 'hidden',
     justifyContent: 'center',
     alignItems: 'center',
+    position: 'relative',
+  },
+
+  capaSegmento: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: TAMANO_DONA,
+    height: TAMANO_DONA,
+  },
+
+  recorteDerecho: {
+    position: 'absolute',
+    top: 0,
+    left: RADIO_DONA,
+    width: RADIO_DONA,
+    height: TAMANO_DONA,
+    overflow: 'hidden',
+  },
+
+  rotadorInterno: {
+    position: 'absolute',
+    top: 0,
+    left: -RADIO_DONA,
+    width: TAMANO_DONA,
+    height: TAMANO_DONA,
+  },
+
+  semicirculoIzquierdo: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: RADIO_DONA,
+    height: TAMANO_DONA,
+    borderTopLeftRadius: RADIO_DONA,
+    borderBottomLeftRadius: RADIO_DONA,
   },
 
   centroGrafica: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+    width: 84,
+    height: 84,
+    borderRadius: 42,
     backgroundColor: '#FFFFFF',
     justifyContent: 'center',
     alignItems: 'center',

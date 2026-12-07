@@ -188,6 +188,51 @@ export const obtenerCategorias = async () => {
     return resultado;
 };
 
+export const registrarCategoria = async (nombre, descripcion) => {
+    let resultado = { ok: false, id_categoria: null, error: "" };
+    let stmtExiste = null;
+    let stmtInsert = null;
+    try {
+        const bd = await conectarBD();
+        const nombreLimpio = String(nombre ?? "").trim();
+        const descripcionLimpia = String(descripcion ?? "").trim();
+
+        stmtExiste = await bd.prepareAsync(
+            "select id_categoria from categorias where lower(trim(nombre)) = lower(trim($nombre)) limit 1"
+        );
+        const resExiste = await stmtExiste.executeAsync({ $nombre: nombreLimpio });
+        const existente = await resExiste.getFirstAsync();
+        if (existente) {
+            resultado.error = "Ya existe una categoría registrada con ese nombre.";
+            return resultado;
+        }
+
+        stmtInsert = await bd.prepareAsync(
+            "insert into categorias (nombre, descripcion) values ($nombre, $descripcion)"
+        );
+        const resInsert = await stmtInsert.executeAsync({
+            $nombre: nombreLimpio,
+            $descripcion: descripcionLimpia,
+        });
+
+        resultado.ok = resInsert.changes === 1;
+        resultado.id_categoria = resInsert.lastInsertRowId ? Number(resInsert.lastInsertRowId) : null;
+        if (!resultado.ok) {
+            resultado.error = "No se pudo registrar la categoría.";
+        }
+    } catch (err) {
+        resultado.error = err.message;
+    } finally {
+        if (stmtExiste) {
+            try { await stmtExiste.finalizeAsync(); } catch { }
+        }
+        if (stmtInsert) {
+            try { await stmtInsert.finalizeAsync(); } catch { }
+        }
+    }
+    return resultado;
+};
+
 // Obtiene o crea la categoría por nombre para cumplir con la FK id_categoria
 const obtenerOCrearCategoriaId = async (bd, nombreCategoria) => {
     const limpia = (nombreCategoria || "General").trim();
@@ -1205,8 +1250,8 @@ export const obtenerEstadisticasSistema = async () => {
     try {
         const bd = await conectarBD();
 
-        // Contar usuarios activos
-        statement = await bd.prepareAsync("select count(*) as total from usuarios where estado = 'Activo'");
+        // Contar usuarios activos, que no sean administradores o superusuarios
+        statement = await bd.prepareAsync("select count(*) as total from usuarios where estado = 'Activo' and id_rol=1");
         let res = await statement.executeAsync();
         let fila = await res.getFirstAsync();
         resultado.totalUsuarios = fila ? fila.total : 0;
@@ -1267,17 +1312,31 @@ export const obtenerEstadisticasSistema = async () => {
         }
 
         const colores = ['#3989D8', '#35A879', '#A17BD5', '#E6AD52'];
+        let sumaPorcentajes = 0;
+        let indiceMayor = -1;
+        let maxTotal = -1;
+
         for (let i = 0; i < filasCategorias.length; i++) {
             let porc = 0;
             if (sumaSolicitudes > 0) {
                 porc = Math.round((filasCategorias[i].total / sumaSolicitudes) * 100);
+                sumaPorcentajes += porc;
+                if (filasCategorias[i].total > maxTotal) {
+                    maxTotal = filasCategorias[i].total;
+                    indiceMayor = i;
+                }
             }
             resultado.categoriasDemandadas.push({
                 id: filasCategorias[i].id,
                 nombre: filasCategorias[i].nombre,
+                total: filasCategorias[i].total,
                 porcentaje: porc,
                 color: colores[i]
             });
+        }
+
+        if (sumaSolicitudes > 0 && indiceMayor >= 0 && sumaPorcentajes !== 100) {
+            resultado.categoriasDemandadas[indiceMayor].porcentaje += (100 - sumaPorcentajes);
         }
 
         // Top 3 usuarios mejor valorados
