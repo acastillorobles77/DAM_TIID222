@@ -7,7 +7,6 @@ import {
   View,
   Text,
   TextInput,
-  ToastAndroid,
   ScrollView,
   SafeAreaView,
   KeyboardAvoidingView,
@@ -202,14 +201,6 @@ export default function InicioSesion() {
               </Pressable>
 
             </View>
-
-
-            {/* RECUPERAR CONTRASEÑA */}
-            <Pressable onPress={() => ToastAndroid.show("No implementado aún", ToastAndroid.SHORT)}>
-              <Text style={estilos.recuperar}>
-                ¿Olvidaste tu contraseña?
-              </Text>
-            </Pressable>
 
           </View>
 

@@ -87,7 +87,7 @@ create table if not exists solicitudes (
     fecha_solicitud datetime not null default current_timestamp,
     mensaje varchar(500) null, -- puede no haber mensaje
     -- estado enum('Pendiente', 'Aceptada', 'Rechazada', 'Cancelada') not null default 'Pendiente',
-    estado text default 'Pendiente' not null check (estado in ('Pendiente', 'Aceptada', 'Rechazada', 'Cancelada')),
+    estado text default 'Pendiente' not null check (estado in ('Completada', 'Pendiente', 'Aceptada', 'Rechazada', 'Cancelada')),
     id_servicio int not null, -- el servicio en cuestión
     id_solicitante int not null, -- el usuario que está pidiendo este servicio
     foreign key (id_servicio) references servicios(id_servicio) on delete cascade, -- si por casualidad se elimina el registro de la tabla, eliminar la solicitud junto con él

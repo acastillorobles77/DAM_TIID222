@@ -29,6 +29,7 @@ export default function ModificarDatosUsuario() {
   const [nombre, setNombre] = useState("No disponible");
   const [correo, setCorreo] = useState("No disponible");
   const [telefono, setTelefono] = useState("No disponible");
+  const [creditos, setCreditos] = useState("0");
   const [contraseña, setContraseña] = useState("");
   const [contraseñaVisible, setContraseñaVisible] = useState(false);
 
@@ -83,6 +84,7 @@ export default function ModificarDatosUsuario() {
           setNombre(usuario.nombre_completo);
           setCorreo(usuario.correo);
           setTelefono(usuario.telefono);
+          setCreditos(String(usuario.creditos ?? 0));
         }
         else {
           setError(usuario.error);
@@ -157,8 +159,20 @@ export default function ModificarDatosUsuario() {
       }
     }
 
+    const creditosNum = Number(String(creditos).trim());
+    if (String(creditos).trim() === "" || Number.isNaN(creditosNum) || creditosNum < 0) {
+      Alert.alert("Error", "Ingresa una cantidad válida de créditos (0 o mayor).", [{ text: 'Aceptar' }]);
+      return;
+    }
+
     // Si se pasan las validaciones, actualizar los datos del usuario
-    const resultadoActualizar = await actualizarDatosUsuario(id_usuario, { nombre_completo: nombre, correo, telefono, contraseña });
+    const resultadoActualizar = await actualizarDatosUsuario(id_usuario, {
+      nombre_completo: nombre,
+      correo,
+      telefono,
+      contraseña,
+      creditos: creditosNum,
+    });
     if (resultadoActualizar.ok) {
       Alert.alert("Aviso", "Los datos del usuario han sido actualizados correctamente.", [{ text: 'Aceptar', onPress: () => router.back() }]);
     }
@@ -263,6 +277,26 @@ export default function ModificarDatosUsuario() {
                 autoCapitalize="none"
                 value={telefono}
                 onChangeText={setTelefono}
+              />
+            </View>
+          </View>
+
+          {/* Campo para modificar los créditos */}
+          <View style={estilos.seccionCampo}>
+            <Text style={estilos.etiquetaCampo}>
+              Créditos disponibles
+            </Text>
+
+            <View style={estilos.campoInformacion}>
+              <Text style={estilos.iconoCampo}>◉</Text>
+
+              <TextInput
+                style={estilos.campoTexto}
+                placeholder="Ingresa la cantidad de créditos"
+                placeholderTextColor="#999999"
+                keyboardType="decimal-pad"
+                value={creditos}
+                onChangeText={setCreditos}
               />
             </View>
           </View>

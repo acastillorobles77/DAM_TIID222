@@ -163,6 +163,166 @@ export const usuarioEstaSuspendido = async (id_usuario) => {
     return resultado;
 };
 
+// Operaciones de administradores (Superusuario)
+
+export const obtenerAdministradores = async () => {
+    let resultado = { administradores: [], error: "" };
+    let statement = null;
+    try {
+        const bd = await conectarBD();
+        statement = await bd.prepareAsync(`
+            select
+                u.id_usuario,
+                u.nombre_completo,
+                u.telefono,
+                u.correo,
+                u.estado,
+                u.fecha_registro,
+                u.id_rol,
+                r.nombre as rol
+            from usuarios as u
+            inner join roles as r on u.id_rol = r.id_rol
+            where lower(trim(r.nombre)) = 'administrador'
+              and lower(trim(coalesce(u.estado, 'Activo'))) != 'eliminado'
+            order by u.id_usuario desc
+        `);
+        const res = await statement.executeAsync();
+        resultado.administradores = await res.getAllAsync();
+    } catch (err) {
+        resultado.error = err.message;
+    } finally {
+        if (statement) {
+            try { await statement.finalizeAsync(); } catch { }
+        }
+    }
+    return resultado;
+};
+
+export const registrarAdministrador = async (nombre, correo, telefono, contraseña) => {
+    let resultado = { ok: false, id_usuario: null, error: "" };
+    let stmtExiste = null;
+    let stmtRol = null;
+    let stmtInsert = null;
+    try {
+        const bd = await conectarBD();
+        const nombreLimpio = String(nombre ?? "").trim();
+        const correoLimpio = String(correo ?? "").trim();
+        const telefonoLimpio = String(telefono ?? "").trim();
+        const passLimpia = String(contraseña ?? "");
+
+        stmtExiste = await bd.prepareAsync(`
+            select id_usuario
+            from usuarios
+            where lower(trim(correo)) = lower(trim($correo))
+               or trim(telefono) = trim($telefono)
+            limit 1
+        `);
+        const resExiste = await stmtExiste.executeAsync({
+            $correo: correoLimpio,
+            $telefono: telefonoLimpio,
+        });
+        const existente = await resExiste.getFirstAsync();
+        if (existente) {
+            resultado.error = "Ya existe una cuenta registrada con ese correo o teléfono.";
+            return resultado;
+        }
+
+        let idRolAdmin = 2;
+        stmtRol = await bd.prepareAsync(
+            "select id_rol from roles where lower(trim(nombre)) = 'administrador' limit 1"
+        );
+        const resRol = await stmtRol.executeAsync();
+        const filaRol = await resRol.getFirstAsync();
+        if (filaRol?.id_rol) {
+            idRolAdmin = Number(filaRol.id_rol);
+        }
+
+        stmtInsert = await bd.prepareAsync(
+            `insert into usuarios (nombre_completo, correo, telefono, contraseña, id_rol)
+             values ($nombre, $correo, $telefono, $contraseña, $id_rol)`
+        );
+        const resInsert = await stmtInsert.executeAsync({
+            $nombre: nombreLimpio,
+            $correo: correoLimpio,
+            $telefono: telefonoLimpio,
+            $contraseña: passLimpia,
+            $id_rol: idRolAdmin,
+        });
+
+        resultado.ok = resInsert.changes === 1;
+        resultado.id_usuario = resInsert.lastInsertRowId ? Number(resInsert.lastInsertRowId) : null;
+        if (!resultado.ok) {
+            resultado.error = "No se pudo registrar al administrador.";
+        }
+    } catch (err) {
+        resultado.error = err.message;
+    } finally {
+        if (stmtExiste) {
+            try { await stmtExiste.finalizeAsync(); } catch { }
+        }
+        if (stmtRol) {
+            try { await stmtRol.finalizeAsync(); } catch { }
+        }
+        if (stmtInsert) {
+            try { await stmtInsert.finalizeAsync(); } catch { }
+        }
+    }
+    return resultado;
+};
+
+export const eliminarAdministrador = async (id_usuario) => {
+    let resultado = { ok: false, error: "" };
+    let statement = null;
+    try {
+        const bd = await conectarBD();
+        const idNum = Number(id_usuario);
+        if (!idNum || Number.isNaN(idNum)) {
+            resultado.error = "ID de administrador no válido.";
+            return resultado;
+        }
+
+        try {
+            statement = await bd.prepareAsync(`
+                delete from usuarios
+                where id_usuario = $id
+                  and id_rol = (select id_rol from roles where lower(trim(nombre)) = 'administrador' limit 1)
+            `);
+            const resDel = await statement.executeAsync({ $id: idNum });
+            await statement.finalizeAsync();
+            statement = null;
+
+            if (resDel.changes > 0) {
+                resultado.ok = true;
+                return resultado;
+            }
+        } catch {
+            if (statement) {
+                try { await statement.finalizeAsync(); } catch { }
+                statement = null;
+            }
+            // Si tiene referencias en movimientos_credito, aplicar baja lógica
+            statement = await bd.prepareAsync(
+                "update usuarios set estado = 'Eliminado' where id_usuario = $id"
+            );
+            const resSoft = await statement.executeAsync({ $id: idNum });
+            resultado.ok = resSoft.changes > 0;
+            if (!resultado.ok) {
+                resultado.error = "No se pudo eliminar al administrador.";
+            }
+            return resultado;
+        }
+
+        resultado.error = "No se encontró el administrador a eliminar.";
+    } catch (err) {
+        resultado.error = err.message;
+    } finally {
+        if (statement) {
+            try { await statement.finalizeAsync(); } catch { }
+        }
+    }
+    return resultado;
+};
+
 
 // Operaciones de categorías
 
@@ -1066,7 +1226,7 @@ export const cancelarSolicitud = async (id_solicitud) => {
 
 export const actualizarDatosUsuario = async (
     id_usuario,
-    { nombre_completo, correo, telefono, contraseña = "" }
+    { nombre_completo, correo, telefono, contraseña = "", creditos = undefined }
 ) => {
     let resultado = { ok: false, error: "" };
     let statement = null;
@@ -1088,42 +1248,74 @@ export const actualizarDatosUsuario = async (
             return resultado;
         }
 
-        if (passLimpia.length > 0) {
-            statement = await bd.prepareAsync(
-                `update usuarios
-                 set nombre_completo = $nombre,
-                     correo = $correo,
-                     telefono = $telefono,
-                     contraseña = $pass
-                 where id_usuario = $id`
+        const actualizarCreditos =
+            creditos !== undefined && creditos !== null && String(creditos).trim() !== "";
+        let creditosNum = null;
+        let creditosPrevios = null;
+
+        if (actualizarCreditos) {
+            creditosNum = Number(creditos);
+            if (Number.isNaN(creditosNum) || creditosNum < 0) {
+                resultado.error = "La cantidad de créditos debe ser un número mayor o igual a 0.";
+                return resultado;
+            }
+
+            const stmtPrev = await bd.prepareAsync(
+                "select coalesce(creditos, 0) as creditos from usuarios where id_usuario = $id limit 1"
             );
-            const res = await statement.executeAsync({
-                $nombre: nombreLimpio,
-                $correo: correoLimpio,
-                $telefono: telefonoLimpio,
-                $pass: passLimpia,
-                $id: idNum,
-            });
-            resultado.ok = res.changes >= 0;
-        } else {
-            statement = await bd.prepareAsync(
-                `update usuarios
-                 set nombre_completo = $nombre,
-                     correo = $correo,
-                     telefono = $telefono
-                 where id_usuario = $id`
-            );
-            const res = await statement.executeAsync({
-                $nombre: nombreLimpio,
-                $correo: correoLimpio,
-                $telefono: telefonoLimpio,
-                $id: idNum,
-            });
-            resultado.ok = res.changes >= 0;
+            try {
+                const resPrev = await stmtPrev.executeAsync({ $id: idNum });
+                const filaPrev = await resPrev.getFirstAsync();
+                if (filaPrev) {
+                    creditosPrevios = Number(filaPrev.creditos) || 0;
+                }
+            } finally {
+                try { await stmtPrev.finalizeAsync(); } catch { }
+            }
         }
+
+        const camposSet = [
+            "nombre_completo = $nombre",
+            "correo = $correo",
+            "telefono = $telefono",
+        ];
+        const params = {
+            $nombre: nombreLimpio,
+            $correo: correoLimpio,
+            $telefono: telefonoLimpio,
+            $id: idNum,
+        };
+
+        if (passLimpia.length > 0) {
+            camposSet.push("contraseña = $pass");
+            params.$pass = passLimpia;
+        }
+
+        if (actualizarCreditos) {
+            camposSet.push("creditos = $creditos");
+            params.$creditos = creditosNum;
+        }
+
+        statement = await bd.prepareAsync(
+            `update usuarios set ${camposSet.join(", ")} where id_usuario = $id`
+        );
+        const res = await statement.executeAsync(params);
+        resultado.ok = res.changes >= 0;
 
         if (!resultado.ok) {
             resultado.error = "No se pudieron actualizar los datos del usuario.";
+        } else if (actualizarCreditos && creditosPrevios !== null && creditosNum !== creditosPrevios) {
+            const diferencia = Number(Math.abs(creditosNum - creditosPrevios).toFixed(2));
+            if (diferencia > 0) {
+                // Solo se registra en movimientos_credito (sin tocar intercambios) para que no altere las estadísticas
+                await registrarMovimientoCredito(bd, {
+                    tipo_movimiento: creditosNum > creditosPrevios ? 'Ajuste_positivo' : 'Ajuste_negativo',
+                    cantidad_creditos: diferencia,
+                    descripcion: 'Ajuste manual de créditos por administrador',
+                    id_usuario: idNum,
+                    id_intercambio: null,
+                });
+            }
         }
     } catch (err) {
         resultado.error = err.message;
