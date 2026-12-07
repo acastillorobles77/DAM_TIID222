@@ -1,6 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import {
+    Alert,
     View,
     Text,
     ScrollView,
@@ -9,7 +10,7 @@ import {
     Pressable,
     Modal,
 } from 'react-native';
-import { obtenerCategorias } from '../../bancoRepository';
+import { eliminarCategoriaPorId, obtenerCategorias } from '../../bancoRepository';
 
 export default function GestionarCategorias() {
 
@@ -47,18 +48,33 @@ export default function GestionarCategorias() {
         setMostrarConfirmacion(true);
     };
 
-    // Esta función elimina el Categoria seleccionado de la lista local.
-    const eliminarCategoria = () => {
-        if (categoriaSeleccionada) {
-            setCategorias((listaActual) =>
-                listaActual.filter(
-                    (categoria) => categoria.id_categoria !== categoriaSeleccionada.id
-                )
-            );
+    // Esta función elimina la categoría en SQLite solo si no tiene servicios asociados.
+    const eliminarCategoria = async () => {
+        if (!categoriaSeleccionada) {
+            setMostrarConfirmacion(false);
+            return;
         }
 
+        const resultado = await eliminarCategoriaPorId(categoriaSeleccionada.id_categoria);
         setMostrarConfirmacion(false);
-        setMostrarExito(true);
+
+        if (resultado.ok) {
+            setError("");
+            setCategorias((listaActual) =>
+                listaActual.filter(
+                    (categoria) => categoria.id_categoria !== categoriaSeleccionada.id_categoria
+                )
+            );
+            setMostrarExito(true);
+        }
+        else {
+            Alert.alert(
+                "No se puede eliminar",
+                resultado.error || "Ocurrió un problema al eliminar la categoría.",
+                [{ text: 'Aceptar' }]
+            );
+            setCategoriaSeleccionada(null);
+        }
     };
 
     return (

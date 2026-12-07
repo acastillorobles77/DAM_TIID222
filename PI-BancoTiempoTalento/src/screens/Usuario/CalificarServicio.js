@@ -117,12 +117,6 @@ export default function CalificarServicio() {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.encabezado}>
-            <Pressable style={styles.botonVolver} onPress={() => router.back()}>
-              <Text style={styles.textoVolver}>‹</Text>
-            </Pressable>
-            <Text style={styles.tituloPantalla}>Calificar servicio</Text>
-          </View>
 
           <View style={styles.tarjetaInfo}>
             <Text style={styles.etiquetaCategoria}>{categoriaServicio}</Text>

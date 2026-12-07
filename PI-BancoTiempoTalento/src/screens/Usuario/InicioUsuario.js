@@ -13,6 +13,8 @@ import {
   BackHandler,
 } from 'react-native';
 import {
+  cerrarSesionUsuario,
+  obtenerUsuarioActivoId,
   obtenerUsuarioPorId,
   obtenerUsuariosMejorValorados,
 } from '../../bancoRepository';
@@ -21,6 +23,7 @@ const fondosAvatar = ['#F0ECFA', '#EAF6EF', '#FCECEF', '#EAF2FF', '#FFF1DF'];
 
 export default function InicioUsuario() {
   const { id } = useLocalSearchParams();
+  const [idUsuarioActivo, setIdUsuarioActivo] = useState(id ? String(id) : null);
   const [nombre, setNombre] = useState("");
   const [creditos, setCreditos] = useState(0);
   const [busqueda, setBusqueda] = useState("");
@@ -29,7 +32,13 @@ export default function InicioUsuario() {
   const confirmarCerrarSesion = useCallback(() => {
     Alert.alert("Advertencia", "¿Deseas cerrar sesión?", [
       { text: 'Cancelar', style: 'cancel' },
-      { text: 'Aceptar', onPress: () => router.replace("/login") },
+      {
+        text: 'Aceptar',
+        onPress: async () => {
+          await cerrarSesionUsuario();
+          router.replace("/login");
+        },
+      },
     ]);
   }, []);
 
@@ -38,8 +47,12 @@ export default function InicioUsuario() {
       let activo = true;
 
       const cargarDatos = async () => {
-        if (id) {
-          const resultado = await obtenerUsuarioPorId(id);
+        const uid = id ?? (await obtenerUsuarioActivoId());
+        if (!activo) return;
+
+        if (uid) {
+          setIdUsuarioActivo(String(uid));
+          const resultado = await obtenerUsuarioPorId(uid);
           if (!activo) return;
           const usuario = resultado.usuario;
           if (!usuario) {
@@ -74,16 +87,19 @@ export default function InicioUsuario() {
   );
 
   const screenAprender = () => {
-    router.push({ pathname: "/aprender", params: { id: id } });
+    const uid = id ?? idUsuarioActivo;
+    router.push({ pathname: "/aprender", params: uid ? { id: String(uid) } : {} });
   };
 
   const screenCompartir = () => {
-    router.push({ pathname: "/registrarservicio", params: { id: id } });
+    const uid = id ?? idUsuarioActivo;
+    router.push({ pathname: "/registrarservicio", params: uid ? { id: String(uid) } : {} });
   };
 
   const irAExplorarTodos = (textoFiltro = "") => {
+    const uid = id ?? idUsuarioActivo;
     const params = {};
-    if (id) params.id = String(id);
+    if (uid) params.id = String(uid);
     if (textoFiltro && textoFiltro.trim()) {
       params.busqueda = textoFiltro.trim();
     }

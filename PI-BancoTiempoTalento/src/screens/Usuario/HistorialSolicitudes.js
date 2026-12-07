@@ -50,7 +50,7 @@ export default function HistorialSolicitudes() {
     }, [cargarHistorial])
   );
 
-  const manejarCompletar = (idSolicitud) => {
+  /* const manejarCompletar = (idSolicitud) => {
     Alert.alert(
       'Completar aprendizaje',
       '¿Marcar este servicio como completado? Podrás volver a solicitarlo después si lo deseas.',
@@ -69,7 +69,7 @@ export default function HistorialSolicitudes() {
         },
       ]
     );
-  };
+  }; */
 
   const manejarCancelar = (idSolicitud) => {
     Alert.alert(
@@ -115,9 +115,6 @@ export default function HistorialSolicitudes() {
         contentContainerStyle={styles.contenido}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.encabezado}>
-          <Text style={styles.tituloPantalla}>Historial de solicitudes</Text>
-        </View>
 
         {cargando ? (
           <Text style={styles.textoEstado}>Cargando historial...</Text>
@@ -136,7 +133,8 @@ export default function HistorialSolicitudes() {
             const estaCancelada =
               estadoMinuscula === 'cancelada' || estadoMinuscula === 'cancelado';
             const puedeCompletar = !estaCompletada && !estaCancelada;
-            const puedeCancelar = estadoMinuscula === 'pendiente';
+            const puedeCancelar = !estaCompletada && !estaCancelada;
+            const puedeCalificar = estaCompletada && !estaCancelada;
 
             return (
               <View key={item.id} style={styles.tarjeta}>
@@ -162,21 +160,23 @@ export default function HistorialSolicitudes() {
                 ) : null}
 
                 <View style={styles.filaAcciones}>
-                  {puedeCompletar && (
+                  {/* puedeCompletar && (
                     <Pressable
                       style={styles.botonCompletar}
                       onPress={() => manejarCompletar(item.id)}
                     >
                       <Text style={styles.textoCompletar}>✓ Completar</Text>
                     </Pressable>
-                  )}
+                  ) */}
 
-                  <Pressable
-                    style={styles.botonCalificar}
-                    onPress={() => manejarCalificar(item)}
-                  >
-                    <Text style={styles.textoCalificar}>★ Calificar</Text>
-                  </Pressable>
+                  {puedeCalificar && (
+                    <Pressable
+                      style={styles.botonCalificar}
+                      onPress={() => manejarCalificar(item)}
+                    >
+                      <Text style={styles.textoCalificar}>★ Calificar</Text>
+                    </Pressable>
+                  )}
 
                   {puedeCancelar && (
                     <Pressable

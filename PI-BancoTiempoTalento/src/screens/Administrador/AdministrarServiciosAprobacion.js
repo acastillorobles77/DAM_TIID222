@@ -1,6 +1,8 @@
 
-import React, { useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import React, { useCallback, useState } from 'react';
 import {
+  Alert,
   View,
   Text,
   ScrollView,
@@ -9,36 +11,18 @@ import {
   Pressable,
   Modal,
 } from 'react-native';
+import {
+  actualizarEstadoServicio,
+  eliminarServicioPorId,
+  obtenerServicios,
+} from '../../bancoRepository';
 
 export default function AdministrarServiciosAprobacion() {
 
-  // Esta sección contiene los servicios registrados por los usuarios.
-  const [servicios, setServicios] = useState([
-    {
-      id: 1,
-      nombre: 'Entrenamiento Funcional',
-      usuario: 'Carlos Ruiz',
-      categoria: 'Deportes',
-      duracion: '1 hora',
-      estado: 'Pendiente',
-    },
-    {
-      id: 2,
-      nombre: 'Clases de inglés',
-      usuario: 'Ana Martínez',
-      categoria: 'Idiomas',
-      duracion: '2 horas',
-      estado: 'Pendiente',
-    },
-    {
-      id: 3,
-      nombre: 'Reparación de computadoras',
-      usuario: 'Luis Hernández',
-      categoria: 'Tecnología',
-      duracion: '1 hora',
-      estado: 'Pendiente',
-    },
-  ]);
+  // Esta sección contiene los servicios registrados por los usuarios en SQLite.
+  const [servicios, setServicios] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState('');
 
   // Esta sección controla las ventanas emergentes.
   const [mostrarModal, setMostrarModal] = useState(false);
@@ -48,29 +32,48 @@ export default function AdministrarServiciosAprobacion() {
   const [servicioSeleccionado, setServicioSeleccionado] = useState(null);
   const [accionSeleccionada, setAccionSeleccionada] = useState('');
 
+  const cargarServicios = useCallback(async () => {
+    setCargando(true);
+    const res = await obtenerServicios();
+    if (res.error) {
+      setError(res.error);
+      setServicios([]);
+    } else {
+      setError('');
+      setServicios(Array.isArray(res.servicios) ? res.servicios : []);
+    }
+    setCargando(false);
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      cargarServicios();
+    }, [cargarServicios])
+  );
+
   // Esta sección contiene los mensajes de confirmación.
   const obtenerMensaje = () => {
     if (accionSeleccionada === 'Aprobar') {
       return {
         titulo: '¿Deseas aprobar este servicio?',
-        descripcion: 'El servicio estará disponible para los usuarios.',
+        descripcion: 'El servicio será visible y podrá ser contratado por otros usuarios.',
         resultado: 'Servicio aprobado',
         mensajeResultado: 'El servicio ha sido aprobado correctamente.',
       };
     }
 
-    if (accionSeleccionada === 'Denegar') {
+    if (accionSeleccionada === 'Rechazar') {
       return {
-        titulo: '¿Deseas denegar este servicio?',
-        descripcion: 'El servicio no será autorizado para su publicación.',
-        resultado: 'Servicio denegado',
-        mensajeResultado: 'El servicio ha sido denegado correctamente.',
+        titulo: '¿Deseas rechazar este servicio?',
+        descripcion: 'El servicio no será visible ni podrá ser contratado por otros usuarios.',
+        resultado: 'Servicio rechazado',
+        mensajeResultado: 'El servicio ha sido rechazado correctamente.',
       };
     }
 
     return {
       titulo: '¿Deseas eliminar este servicio?',
-      descripcion: 'Esta acción eliminará el servicio del listado.',
+      descripcion: 'Esta acción eliminará el servicio del listado y dejará de estar disponible.',
       resultado: 'Servicio eliminado',
       mensajeResultado: 'El servicio ha sido eliminado correctamente.',
     };
@@ -83,33 +86,31 @@ export default function AdministrarServiciosAprobacion() {
     setMostrarModal(true);
   };
 
-  // Esta función ejecuta la acción seleccionada.
-  const ejecutarAccion = () => {
+  // Esta función ejecuta la acción seleccionada en SQLite.
+  const ejecutarAccion = async () => {
     if (!servicioSeleccionado) {
       return;
     }
 
+    const idServicio = servicioSeleccionado.id_servicio;
+    let res;
+
     if (accionSeleccionada === 'Eliminar') {
-      setServicios((listaActual) =>
-        listaActual.filter(
-          (servicio) => servicio.id !== servicioSeleccionado.id
-        )
-      );
+      res = await eliminarServicioPorId(idServicio);
+    } else if (accionSeleccionada === 'Aprobar') {
+      res = await actualizarEstadoServicio(idServicio, 'Aprobado');
     } else {
-      setServicios((listaActual) =>
-        listaActual.map((servicio) =>
-          servicio.id === servicioSeleccionado.id
-            ? {
-              ...servicio, estado: accionSeleccionada === 'Aprobar'
-                ? 'Aprobado'
-                : 'Denegado'
-            }
-            : servicio
-        )
-      );
+      res = await actualizarEstadoServicio(idServicio, 'Rechazado');
     }
 
     setMostrarModal(false);
+
+    if (!res.ok) {
+      Alert.alert('Error', res.error || 'No se pudo actualizar el servicio.');
+      return;
+    }
+
+    await cargarServicios();
     setMostrarResultado(true);
   };
 
@@ -122,7 +123,7 @@ export default function AdministrarServiciosAprobacion() {
       };
     }
 
-    if (estado === 'Denegado') {
+    if (estado === 'Rechazado' || estado === 'Denegado') {
       return {
         fondo: '#FDEAEA',
         texto: '#D9534F',
@@ -174,12 +175,19 @@ export default function AdministrarServiciosAprobacion() {
         {/* Listado de servicios */}
         <View style={estilos.listaServicios}>
 
+          {error !== '' && (
+            <Text style={{ color: '#D9534F', marginBottom: 12, fontSize: 12 }}>
+              {error}
+            </Text>
+          )}
+
           {servicios.map((servicio) => {
-            const colorEstado = obtenerColorEstado(servicio.estado);
+            const estadoActual = servicio.estado || 'Pendiente';
+            const colorEstado = obtenerColorEstado(estadoActual);
 
             return (
               <View
-                key={servicio.id}
+                key={String(servicio.id_servicio)}
                 style={estilos.tarjetaServicio}
               >
 
@@ -195,7 +203,7 @@ export default function AdministrarServiciosAprobacion() {
                     </Text>
 
                     <Text style={estilos.usuarioServicio}>
-                      Prestador: {servicio.usuario}
+                      Prestador: {servicio.autor}
                     </Text>
                   </View>
                 </View>
@@ -207,8 +215,14 @@ export default function AdministrarServiciosAprobacion() {
                   </Text>
 
                   <Text style={estilos.textoDetalle}>
-                    Duración: {servicio.duracion}
+                    Costo: {servicio.costo_creditos_hora} crédito(s) / hora
                   </Text>
+
+                  {servicio.descripcion ? (
+                    <Text style={estilos.textoDetalle}>
+                      Descripción: {servicio.descripcion}
+                    </Text>
+                  ) : null}
                 </View>
 
                 {/* Estado actual */}
@@ -229,15 +243,14 @@ export default function AdministrarServiciosAprobacion() {
                         { color: colorEstado.texto },
                       ]}
                     >
-                      {servicio.estado}
+                      {estadoActual}
                     </Text>
                   </View>
                 </View>
 
                 {/* Acciones administrativas */}
-                {servicio.estado === 'Pendiente' && (
-                  <View style={estilos.contenedorAcciones}>
-
+                <View style={estilos.contenedorAcciones}>
+                  {estadoActual !== 'Aprobado' && (
                     <Pressable
                       style={estilos.botonAprobar}
                       onPress={() =>
@@ -248,38 +261,39 @@ export default function AdministrarServiciosAprobacion() {
                         Aprobar
                       </Text>
                     </Pressable>
+                  )}
 
+                  {estadoActual !== 'Rechazado' && (
                     <Pressable
                       style={estilos.botonDenegar}
                       onPress={() =>
-                        confirmarAccion(servicio, 'Denegar')
+                        confirmarAccion(servicio, 'Rechazar')
                       }
                     >
                       <Text style={estilos.textoBoton}>
-                        Denegar
+                        Rechazar
                       </Text>
                     </Pressable>
+                  )}
 
-                    <Pressable
-                      style={estilos.botonEliminar}
-                      onPress={() =>
-                        confirmarAccion(servicio, 'Eliminar')
-                      }
-                    >
-                      <Text style={estilos.textoBoton}>
-                        Eliminar
-                      </Text>
-                    </Pressable>
-
-                  </View>
-                )}
+                  <Pressable
+                    style={estilos.botonEliminar}
+                    onPress={() =>
+                      confirmarAccion(servicio, 'Eliminar')
+                    }
+                  >
+                    <Text style={estilos.textoBoton}>
+                      Eliminar
+                    </Text>
+                  </Pressable>
+                </View>
 
               </View>
             );
           })}
 
           {/* Mensaje cuando no hay servicios */}
-          {servicios.length === 0 && (
+          {!cargando && servicios.length === 0 && (
             <View style={estilos.contenedorVacio}>
               <Text style={estilos.iconoVacio}>✓</Text>
 

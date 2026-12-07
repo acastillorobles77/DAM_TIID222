@@ -15,7 +15,7 @@ import {
   StatusBar,
   StyleSheet
 } from 'react-native';
-import { iniciarSesion } from '../../bancoRepository';
+import { guardarSesionUsuario, iniciarSesion } from '../../bancoRepository';
 
 // ======================================================
 // 1. ZONA DE IMPORTACIONES
@@ -56,6 +56,7 @@ export default function InicioSesion() {
             dest = "/(superusuario)/(tabs)/inicio";
             break;
         }
+        await guardarSesionUsuario(usuario.id_usuario);
         const params = { id: usuario.id_usuario };
         Alert.alert("Usuario autenticado", `Bienvenido, ${usuario.nombre}.`, [{ text: 'Aceptar', onPress: () => router.replace({ pathname: dest, params: params }) }]);
       }

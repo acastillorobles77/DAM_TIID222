@@ -12,6 +12,7 @@ import {
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
   actualizarEstadoSolicitud,
+  cancelarSolicitud,
   obtenerSolicitudesRecibidas,
   obtenerUsuarioActivoId,
 } from '../../bancoRepository';
@@ -83,6 +84,34 @@ export default function SolicitudesRecibidas() {
     );
   };
 
+  const manejarCancelar = (idSolicitud) => {
+    Alert.alert(
+      'Cancelar solicitud',
+      '¿Seguro que deseas cancelar esta solicitud? Se devolverán los créditos al solicitante y se descontarán de tu saldo.',
+      [
+        { text: 'No', style: 'cancel' },
+        {
+          text: 'Sí, cancelar',
+          style: 'destructive',
+          onPress: async () => {
+            const res = await cancelarSolicitud(idSolicitud);
+            if (res.ok) {
+              Alert.alert(
+                'Solicitud cancelada',
+                res.descontadoAnunciante
+                  ? `Se devolvieron ${res.creditosDevueltos} crédito(s) al solicitante y se descontaron de tu saldo.`
+                  : 'La solicitud fue cancelada correctamente.'
+              );
+              await cargarSolicitudes();
+            } else {
+              Alert.alert('Error', res.error || 'No se pudo cancelar la solicitud.');
+            }
+          },
+        },
+      ]
+    );
+  };
+
   return (
     <SafeAreaView style={styles.contenedor}>
       <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
@@ -91,12 +120,7 @@ export default function SolicitudesRecibidas() {
         contentContainerStyle={styles.contenido}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.encabezado}>
-          <Pressable style={styles.botonVolver} onPress={() => router.back()}>
-            <Text style={styles.textoVolver}>‹</Text>
-          </Pressable>
-          <Text style={styles.tituloPantalla}>Solicitudes recibidas</Text>
-        </View>
+
 
         {cargando ? (
           <Text style={styles.textoEstado}>Cargando solicitudes...</Text>
@@ -170,14 +194,23 @@ export default function SolicitudesRecibidas() {
                   )}
 
                   {esAceptada && (
-                    <Pressable
-                      style={styles.botonCompletar}
-                      onPress={() =>
-                        cambiarEstado(item.id, 'Completada', 'Completar servicio')
-                      }
-                    >
-                      <Text style={styles.textoCompletar}>✓ Completar</Text>
-                    </Pressable>
+                    <>
+                      <Pressable
+                        style={styles.botonCompletar}
+                        onPress={() =>
+                          cambiarEstado(item.id, 'Completada', 'Completar servicio')
+                        }
+                      >
+                        <Text style={styles.textoCompletar}>✓ Completar</Text>
+                      </Pressable>
+
+                      <Pressable
+                        style={styles.botonRechazar}
+                        onPress={() => manejarCancelar(item.id)}
+                      >
+                        <Text style={styles.textoRechazar}>✕ Cancelar</Text>
+                      </Pressable>
+                    </>
                   )}
                 </View>
               </View>

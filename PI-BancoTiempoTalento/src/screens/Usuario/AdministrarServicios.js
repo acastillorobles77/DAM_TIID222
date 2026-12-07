@@ -165,6 +165,10 @@ export default function AdministrarServicios() {
                   <Text style={estilos.datoServicio}>
                     {servicio.creditos || '1 crédito / hora'}
                   </Text>
+
+                  <Text style={estilos.datoServicio}>
+                    Estado: {servicio.estado || 'Pendiente'}
+                  </Text>
                 </View>
 
                 <View style={estilos.botonesAccion}>

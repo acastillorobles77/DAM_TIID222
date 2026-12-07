@@ -12,8 +12,10 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
+  Alert,
 } from 'react-native';
-import { obtenerUsuarioPorId, suspenderUsuario, usuarioEstaSuspendido } from '../../bancoRepository';
+import { actualizarDatosUsuario, obtenerUsuarioPorId, suspenderUsuario, usuarioEstaSuspendido } from '../../bancoRepository';
+import { validarContraseña, validarCorreo, validarNombre, validarTelefono } from '../../bancoService';
 
 export default function ModificarDatosUsuario() {
 
@@ -117,9 +119,52 @@ export default function ModificarDatosUsuario() {
   };
 
   // Esta función realiza la actualización de los datos.
-  const actualizarDatos = () => {
+  const actualizarDatos = async () => {
     setMostrarConfirmacion(false);
-    setMostrarExito(true);
+    if (nombre !== nombreOriginal) {
+      // Validar el nombre y que el usuario no exista ya
+      const validacionNombre = validarNombre(nombre);
+      if (!validacionNombre.ok) {
+        Alert.alert("Error", "- " + validacionNombre.errores.join("- "), [{ text: 'Aceptar', onclick: () => null }]);
+        return;
+      }
+      else if (await usuarioDuplicado(correo, telefono)) {
+        Alert.alert("Error", "Este usuario ya está registrado.", [{ text: 'Aceptar', onclick: () => null }]);
+        return;
+      }
+    }
+
+    if (correo !== correoOriginal) {
+      // Validación del correo
+      if (!validarCorreo(correo)) {
+        Alert.alert("Error", "El formato del correo no es correcto.", [{ text: 'Aceptar', onclick: () => null }]);
+        return;
+      }
+    }
+
+    // Validación del teléfono
+    const validacionTelefono = validarTelefono(telefono);
+    if (!validacionTelefono.ok) {
+      Alert.alert("Error", "- " + validacionTelefono.errores.join("- "), [{ text: 'Aceptar', onclick: () => null }]);
+      return;
+    }
+
+    if (contraseña.trim() !== "") {
+      // Validacion de la contraseña
+      if (!validarContraseña(contraseña)) {
+        Alert.alert("Error", "Las contraseña debe tener por lo menos 8 caracteres, un número, una mayúscula, una minúscula y un carácter especial.", [{ text: 'Aceptar', onclick: () => null }]);
+        return;
+      }
+    }
+
+    // Si se pasan las validaciones, actualizar los datos del usuario
+    const resultadoActualizar = await actualizarDatosUsuario(id_usuario, { nombre_completo: nombre, correo, telefono, contraseña });
+    if (resultadoActualizar.ok) {
+      Alert.alert("Aviso", "Los datos del usuario han sido actualizados correctamente.", [{ text: 'Aceptar', onPress: () => router.back() }]);
+    }
+    else {
+      setError(resultadoActualizar.error);
+    }
   };
 
   // Esta función restaura los datos originales.
@@ -233,7 +278,7 @@ export default function ModificarDatosUsuario() {
 
               <TextInput
                 style={estilos.campoTexto}
-                placeholder="Ingresa la contraseña"
+                placeholder="Ingresa la nueva contraseña"
                 placeholderTextColor="#999999"
                 secureTextEntry={!contraseñaVisible}
                 autoCapitalize="none"

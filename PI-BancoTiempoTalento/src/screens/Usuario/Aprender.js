@@ -235,31 +235,6 @@ export default function Aprender() {
           )}
         </View>
 
-        {/* Secciones desde la base de datos */}
-        <View style={estilos.seccionConocimientos}>
-          <Text style={estilos.tituloSeccion}>Secciones</Text>
-
-          {categoriasBD.length === 0 ? (
-            <Text style={estilos.textoVacio}>
-              Aún no hay secciones disponibles.
-            </Text>
-          ) : (
-            <View style={estilos.listaSecciones}>
-              {categoriasBD.map((categoria, indice) => (
-                <Pressable
-                  key={categoria.id_categoria ?? categoria.nombre ?? indice}
-                  style={estilos.filaSeccion}
-                  onPress={() => irAExplorar(categoria.nombre, busqueda)}
-                >
-                  <Text style={estilos.nombreSeccion}>
-                    {categoria.nombre}
-                  </Text>
-                  <Text style={estilos.flechaCategoria}>›</Text>
-                </Pressable>
-              ))}
-            </View>
-          )}
-        </View>
       </ScrollView>
     </View>
   );

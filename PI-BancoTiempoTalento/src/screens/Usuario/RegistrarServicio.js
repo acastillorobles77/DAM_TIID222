@@ -19,8 +19,8 @@ import {
 
 const DURACIONES = [
   { etiqueta: '1 Hora', creditos: 1 },
-  { etiqueta: '1.5 Horas', creditos: 1.5 },
   { etiqueta: '2 Horas', creditos: 2 },
+  { etiqueta: '3 Horas', creditos: 3 },
 ];
 
 export default function RegistrarServicio() {
@@ -102,12 +102,15 @@ export default function RegistrarServicio() {
       if (res.ok) {
         setNombre('');
         setDescripcion('');
-        Alert.alert('¡Listo!', 'Tu servicio se registró correctamente.', [
-          {
-            text: 'Aceptar',
-            onPress: () => router.back(),
-          },
-        ]);
+        Alert.alert(
+          '¡Listo!',
+          'Tu servicio se registró y quedó pendiente de aprobación por un administrador.',
+          [
+            {
+              text: 'Aceptar',
+              onPress: () => router.back(),
+            },
+          ]);
       } else {
         Alert.alert('Error', res.error || 'No se pudo registrar el servicio.');
       }
@@ -124,12 +127,6 @@ export default function RegistrarServicio() {
         contentContainerStyle={styles.contenido}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.encabezado}>
-          <Pressable style={styles.botonVolver} onPress={() => router.back()}>
-            <Text style={styles.textoVolver}>‹</Text>
-          </Pressable>
-          <Text style={styles.titulo}>Registrar servicio</Text>
-        </View>
 
         <Text style={styles.etiqueta}>Nombre del servicio</Text>
         <TextInput

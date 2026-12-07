@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import {
   obtenerRolDeUsuario,
+  obtenerUsuarioActivoId,
   obtenerUsuarioPorId,
   actualizarDatosUsuario,
 } from '../../bancoRepository';
@@ -19,6 +20,7 @@ import { validarContraseña, validarCorreo, validarNombre, validarTelefono } fro
 
 export default function MisDatos() {
   const { id } = useLocalSearchParams();
+  const [idUsuarioActivo, setIdUsuarioActivo] = useState(id ? String(id) : null);
 
   const [nombre, setNombre] = useState("No disponible");
   const [correo, setCorreo] = useState("No disponible");
@@ -39,9 +41,17 @@ export default function MisDatos() {
   const [contraseñaVisible, setContraseñaVisible] = useState(false);
 
   const cargarUsuario = useCallback(async () => {
-    const resultado = await obtenerUsuarioPorId(id);
+    const uid = id ?? (await obtenerUsuarioActivoId());
+    if (!uid) {
+      Alert.alert("Error", "No hay un id de usuario", [{ text: 'Aceptar' }]);
+      return;
+    }
+
+    setIdUsuarioActivo(String(uid));
+
+    const resultado = await obtenerUsuarioPorId(uid);
     const usuario = resultado.usuario;
-    const resultadoRol = await obtenerRolDeUsuario(id);
+    const resultadoRol = await obtenerRolDeUsuario(uid);
     const nombreRol = resultadoRol.rol;
 
     if (!usuario) {
@@ -69,12 +79,8 @@ export default function MisDatos() {
 
   useFocusEffect(
     useCallback(() => {
-      if (id) {
-        cargarUsuario();
-      } else {
-        Alert.alert("Error", "No hay un id de usuario", [{ text: 'Aceptar' }]);
-      }
-    }, [id, cargarUsuario])
+      cargarUsuario();
+    }, [cargarUsuario])
   );
 
   const limpiarCamposPassword = () => {
@@ -129,7 +135,8 @@ export default function MisDatos() {
 
     setGuardando(true);
 
-    const res = await actualizarDatosUsuario(id, {
+    const uid = id ?? idUsuarioActivo ?? (await obtenerUsuarioActivoId());
+    const res = await actualizarDatosUsuario(uid, {
       nombre_completo: nombreInput,
       correo: correoInput,
       telefono: telefonoInput,
@@ -150,16 +157,18 @@ export default function MisDatos() {
   };
 
   const irAFavoritos = () => {
+    const uid = id ?? idUsuarioActivo;
     router.push({
       pathname: '/favoritos',
-      params: id ? { id: String(id) } : {},
+      params: uid ? { id: String(uid) } : {},
     });
   };
 
   const irAMisServicios = () => {
+    const uid = id ?? idUsuarioActivo;
     router.push({
       pathname: '/administrarservicios',
-      params: id ? { id: String(id) } : {},
+      params: uid ? { id: String(uid) } : {},
     });
   };
 

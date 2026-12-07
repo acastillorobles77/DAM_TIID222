@@ -233,6 +233,51 @@ export const registrarCategoria = async (nombre, descripcion) => {
     return resultado;
 };
 
+export const eliminarCategoriaPorId = async (id_categoria) => {
+    let resultado = { ok: false, error: "" };
+    let stmtServicios = null;
+    let stmtDelete = null;
+    try {
+        const bd = await conectarBD();
+        const idCat = Number(id_categoria);
+        if (!idCat || Number.isNaN(idCat)) {
+            resultado.error = "ID de categoría no válido.";
+            return resultado;
+        }
+
+        stmtServicios = await bd.prepareAsync(
+            "select count(*) as total from servicios where id_categoria = $id_categoria"
+        );
+        const resServicios = await stmtServicios.executeAsync({ $id_categoria: idCat });
+        const fila = await resServicios.getFirstAsync();
+        const totalServicios = fila ? Number(fila.total) : 0;
+
+        if (totalServicios > 0) {
+            resultado.error = `No se puede eliminar esta categoría porque tiene ${totalServicios} ${totalServicios === 1 ? 'servicio asociado' : 'servicios asociados'}.`;
+            return resultado;
+        }
+
+        stmtDelete = await bd.prepareAsync(
+            "delete from categorias where id_categoria = $id_categoria"
+        );
+        const resDelete = await stmtDelete.executeAsync({ $id_categoria: idCat });
+        resultado.ok = resDelete.changes > 0;
+        if (!resultado.ok) {
+            resultado.error = "No se encontró la categoría para eliminar.";
+        }
+    } catch (err) {
+        resultado.error = err.message;
+    } finally {
+        if (stmtServicios) {
+            try { await stmtServicios.finalizeAsync(); } catch { }
+        }
+        if (stmtDelete) {
+            try { await stmtDelete.finalizeAsync(); } catch { }
+        }
+    }
+    return resultado;
+};
+
 // Obtiene o crea la categoría por nombre para cumplir con la FK id_categoria
 const obtenerOCrearCategoriaId = async (bd, nombreCategoria) => {
     const limpia = (nombreCategoria || "General").trim();
@@ -276,11 +321,46 @@ const convertirDuracionACreditos = (duracion) => {
     return num > 0 ? num : 1;
 };
 
+const existeServicioDuplicado = async (bd, nombre, idExcluir = null) => {
+    const nombreLimpio = String(nombre ?? "").trim();
+    if (!nombreLimpio) return false;
+
+    const sql = idExcluir
+        ? `select id_servicio from servicios
+           where lower(trim(nombre)) = lower(trim($nombre))
+             and lower(trim(coalesce(estado, 'Pendiente'))) != 'eliminado'
+             and id_servicio != $id_excluir
+           limit 1`
+        : `select id_servicio from servicios
+           where lower(trim(nombre)) = lower(trim($nombre))
+             and lower(trim(coalesce(estado, 'Pendiente'))) != 'eliminado'
+           limit 1`;
+
+    const stmt = await bd.prepareAsync(sql);
+    try {
+        const params = idExcluir
+            ? { $nombre: nombreLimpio, $id_excluir: Number(idExcluir) }
+            : { $nombre: nombreLimpio };
+        const res = await stmt.executeAsync(params);
+        const fila = await res.getFirstAsync();
+        return Boolean(fila?.id_servicio);
+    } finally {
+        try { await stmt.finalizeAsync(); } catch { }
+    }
+};
+
 export const registrarServicio = async (id_usuario, nombre, descripcion, categoria, duracion) => {
     let resultado = { ok: false, error: "" };
     let statement = null;
     try {
         const bd = await conectarBD();
+        const nombreLimpio = String(nombre ?? "").trim();
+
+        if (await existeServicioDuplicado(bd, nombreLimpio)) {
+            resultado.error = "Ya existe un servicio registrado con ese nombre.";
+            return resultado;
+        }
+
         const idCategoria = await obtenerOCrearCategoriaId(bd, categoria);
         const creditosHora = convertirDuracionACreditos(duracion);
 
@@ -289,7 +369,7 @@ export const registrarServicio = async (id_usuario, nombre, descripcion, categor
              values ($nombre, $descripcion, $costo_creditos_hora, $id_anunciante, $id_categoria)`
         );
         const result = await statement.executeAsync({
-            $nombre: nombre,
+            $nombre: nombreLimpio,
             $descripcion: descripcion,
             $costo_creditos_hora: creditosHora,
             $id_anunciante: Number(id_usuario),
@@ -354,18 +434,103 @@ export const actualizarServicio = async (id_servicio, nombre, descripcion, categ
     return resultado;
 };
 
-export const eliminarServicioPorId = async (id_servicio) => {
-    let resultado = { ok: false, error: "" };
+const cancelarSolicitudesActivasDeServicio = async (bd, id_servicio) => {
+    const idServNum = Number(id_servicio);
+    if (!idServNum || Number.isNaN(idServNum)) return 0;
+
+    let stmt = null;
+    let filas = [];
+    try {
+        stmt = await bd.prepareAsync(`
+            select id_solicitud
+            from solicitudes
+            where id_servicio = $id_servicio
+              and lower(trim(coalesce(estado, 'Pendiente'))) not in ('cancelada', 'cancelado', 'rechazada', 'rechazado', 'completada', 'completado')
+        `);
+        const res = await stmt.executeAsync({ $id_servicio: idServNum });
+        filas = await res.getAllAsync();
+    } finally {
+        if (stmt) {
+            try { await stmt.finalizeAsync(); } catch { }
+        }
+    }
+
+    let canceladas = 0;
+    for (const fila of filas) {
+        if (fila?.id_solicitud) {
+            const resCancel = await cancelarSolicitud(fila.id_solicitud);
+            if (resCancel.ok) {
+                canceladas += 1;
+            }
+        }
+    }
+    return canceladas;
+};
+
+export const actualizarEstadoServicio = async (id_servicio, nuevoEstado) => {
+    let resultado = { ok: false, error: "", solicitudesCanceladas: 0 };
     let statement = null;
     try {
         const bd = await conectarBD();
+        const idNum = Number(id_servicio);
+        if (!idNum || Number.isNaN(idNum)) {
+            resultado.error = "ID de servicio no válido.";
+            return resultado;
+        }
+
+        const estadoLimpio = String(nuevoEstado ?? "").trim();
+        const estadosPermitidos = ["Borrador", "Pendiente", "Aprobado", "Rechazado", "Eliminado"];
+        if (!estadosPermitidos.includes(estadoLimpio)) {
+            resultado.error = "Estado de servicio no válido.";
+            return resultado;
+        }
+
+        statement = await bd.prepareAsync(
+            "update servicios set estado = $estado where id_servicio = $id_servicio"
+        );
+        const result = await statement.executeAsync({
+            $estado: estadoLimpio,
+            $id_servicio: idNum,
+        });
+        await statement.finalizeAsync();
+        statement = null;
+
+        resultado.ok = result.changes > 0;
+        if (!resultado.ok) {
+            resultado.error = "No se encontró el servicio para actualizar.";
+        } else if (estadoLimpio === "Rechazado" || estadoLimpio === "Eliminado") {
+            resultado.solicitudesCanceladas = await cancelarSolicitudesActivasDeServicio(bd, idNum);
+        }
+    }
+    catch (err) {
+        resultado.error = err.message;
+    }
+    finally {
+        if (statement) {
+            try { await statement.finalizeAsync(); } catch { }
+        }
+    }
+    return resultado;
+};
+
+export const eliminarServicioPorId = async (id_servicio) => {
+    let resultado = { ok: false, error: "", solicitudesCanceladas: 0 };
+    let statement = null;
+    try {
+        const bd = await conectarBD();
+        const idNum = Number(id_servicio);
         statement = await bd.prepareAsync(
             "update servicios set estado = 'Eliminado' where id_servicio = $id_servicio"
         );
-        const result = await statement.executeAsync({ $id_servicio: Number(id_servicio) });
+        const result = await statement.executeAsync({ $id_servicio: idNum });
+        await statement.finalizeAsync();
+        statement = null;
+
         resultado.ok = result.changes > 0;
         if (!resultado.ok) {
             resultado.error = "No se encontró el servicio para eliminar.";
+        } else {
+            resultado.solicitudesCanceladas = await cancelarSolicitudesActivasDeServicio(bd, idNum);
         }
     }
     catch (err) {
@@ -379,6 +544,34 @@ export const eliminarServicioPorId = async (id_servicio) => {
         }
     }
     return resultado;
+};
+
+const registrarMovimientoCredito = async (
+    bd,
+    { tipo_movimiento, cantidad_creditos, descripcion, id_usuario, id_intercambio = null }
+) => {
+    const cantidadNum = Number(cantidad_creditos);
+    const idUserNum = Number(id_usuario);
+    if (!idUserNum || Number.isNaN(idUserNum) || !cantidadNum || cantidadNum <= 0) {
+        return;
+    }
+
+    const stmtMov = await bd.prepareAsync(
+        `insert into movimientos_credito
+         (tipo_movimiento, cantidad_creditos, descripcion, id_usuario, id_intercambio)
+         values ($tipo, $cantidad, $descripcion, $id_usuario, $id_intercambio)`
+    );
+    try {
+        await stmtMov.executeAsync({
+            $tipo: tipo_movimiento,
+            $cantidad: cantidadNum,
+            $descripcion: descripcion ? String(descripcion).slice(0, 255) : null,
+            $id_usuario: idUserNum,
+            $id_intercambio: id_intercambio ? Number(id_intercambio) : null,
+        });
+    } finally {
+        try { await stmtMov.finalizeAsync(); } catch { }
+    }
 };
 
 export const solicitarServicio = async (
@@ -417,6 +610,7 @@ export const solicitarServicio = async (
 
         let idServFinal = null;
         let costoServicio = null;
+        let nombreServicioFinal = "";
 
         const tituloSolicitado = datosServicio?.titulo
             ? String(datosServicio.titulo).trim()
@@ -425,10 +619,10 @@ export const solicitarServicio = async (
         // 2. Buscar servicio vigente por título o por ID
         if (tituloSolicitado) {
             const stmtBuscarNombre = await bd.prepareAsync(
-                `select id_servicio, coalesce(costo_creditos_hora, 1) as costo_creditos_hora
+                `select id_servicio, nombre, coalesce(costo_creditos_hora, 1) as costo_creditos_hora
                  from servicios
                  where lower(trim(nombre)) = lower(trim($nombre))
-                   and lower(trim(coalesce(estado, 'Aprobado'))) != 'eliminado'
+                   and lower(trim(coalesce(estado, 'Pendiente'))) = 'aprobado'
                  limit 1`
             );
             try {
@@ -439,6 +633,7 @@ export const solicitarServicio = async (
                 if (filaServ?.id_servicio) {
                     idServFinal = Number(filaServ.id_servicio);
                     costoServicio = Number(filaServ.costo_creditos_hora) || 1;
+                    nombreServicioFinal = String(filaServ.nombre || tituloSolicitado);
                 }
             } finally {
                 try { await stmtBuscarNombre.finalizeAsync(); } catch { }
@@ -485,6 +680,7 @@ export const solicitarServicio = async (
                     });
                     idServFinal = Number(resServ.lastInsertRowId);
                     costoServicio = costoParseado;
+                    nombreServicioFinal = tituloSolicitado;
                 } finally {
                     try { await stmtInsertServ.finalizeAsync(); } catch { }
                 }
@@ -493,10 +689,10 @@ export const solicitarServicio = async (
             const idNum = Number(id_servicio);
             if (idNum && !Number.isNaN(idNum)) {
                 const stmtCheck = await bd.prepareAsync(
-                    `select id_servicio, coalesce(costo_creditos_hora, 1) as costo_creditos_hora
+                    `select id_servicio, nombre, coalesce(costo_creditos_hora, 1) as costo_creditos_hora
                      from servicios
                      where id_servicio = $id
-                       and lower(trim(coalesce(estado, 'Aprobado'))) != 'eliminado'
+                       and lower(trim(coalesce(estado, 'Pendiente'))) = 'aprobado'
                      limit 1`
                 );
                 try {
@@ -505,6 +701,7 @@ export const solicitarServicio = async (
                     if (fila?.id_servicio) {
                         idServFinal = Number(fila.id_servicio);
                         costoServicio = Number(fila.costo_creditos_hora) || 1;
+                        nombreServicioFinal = String(fila.nombre || "");
                     }
                 } finally {
                     try { await stmtCheck.finalizeAsync(); } catch { }
@@ -513,7 +710,7 @@ export const solicitarServicio = async (
         }
 
         if (!idServFinal) {
-            resultado.error = "No se pudo asociar el servicio en la base de datos.";
+            resultado.error = "Este servicio no está aprobado o ya no está disponible.";
             return resultado;
         }
 
@@ -575,7 +772,7 @@ export const solicitarServicio = async (
             return resultado;
         }
 
-        // 6. Descontar créditos al solicitante en SQLite
+        // 6. Descontar créditos al solicitante en SQLite y registrar el movimiento
         const nuevoSaldo = Math.max(0, creditosActuales - costoServicio);
         const stmtCobro = await bd.prepareAsync(
             "update usuarios set creditos = $creditos where id_usuario = $id"
@@ -588,6 +785,13 @@ export const solicitarServicio = async (
         } finally {
             try { await stmtCobro.finalizeAsync(); } catch { }
         }
+
+        await registrarMovimientoCredito(bd, {
+            tipo_movimiento: 'Gastado',
+            cantidad_creditos: costoServicio,
+            descripcion: `Solicitud de servicio: ${nombreServicioFinal || tituloSolicitado || 'Servicio'}`,
+            id_usuario: idSolNum,
+        });
 
         resultado.ok = true;
         resultado.creditosRestantes = nuevoSaldo;
@@ -715,7 +919,7 @@ export const insertarServiciosConCategoriasExistentes = async (idAnunciante = 1)
 };
 
 export const cancelarSolicitud = async (id_solicitud) => {
-    let resultado = { ok: false, error: "" };
+    let resultado = { ok: false, error: "", creditosDevueltos: 0, descontadoAnunciante: false };
     let statement = null;
     try {
         const bd = await conectarBD();
@@ -725,14 +929,131 @@ export const cancelarSolicitud = async (id_solicitud) => {
             return resultado;
         }
 
+        // 1. Obtener datos de la solicitud, servicio, solicitante y anunciante
+        const stmtInfo = await bd.prepareAsync(`
+            select
+                sol.id_solicitud,
+                sol.estado as estado_actual,
+                sol.id_solicitante,
+                s.id_anunciante,
+                s.nombre as nombre_servicio,
+                coalesce(s.costo_creditos_hora, 1) as costo
+            from solicitudes as sol
+            inner join servicios as s on sol.id_servicio = s.id_servicio
+            where sol.id_solicitud = $id
+            limit 1
+        `);
+        let infoSol = null;
+        try {
+            const resInfo = await stmtInfo.executeAsync({ $id: idNum });
+            infoSol = await resInfo.getFirstAsync();
+        } finally {
+            try { await stmtInfo.finalizeAsync(); } catch { }
+        }
+
+        if (!infoSol) {
+            resultado.error = "No se encontró la solicitud.";
+            return resultado;
+        }
+
+        const estadoPrevio = String(infoSol.estado_actual || "").trim().toLowerCase();
+        if (estadoPrevio === "cancelada" || estadoPrevio === "cancelado") {
+            resultado.error = "Esta solicitud ya fue cancelada anteriormente.";
+            return resultado;
+        }
+        if (estadoPrevio === "rechazada" || estadoPrevio === "rechazado") {
+            resultado.error = "Esta solicitud ya fue rechazada.";
+            return resultado;
+        }
+        if (estadoPrevio === "completada" || estadoPrevio === "completado") {
+            resultado.error = "No se puede cancelar una solicitud que ya fue completada.";
+            return resultado;
+        }
+
+        // 2. Marcar la solicitud como Cancelada
         statement = await bd.prepareAsync(
             "update solicitudes set estado = 'Cancelada' where id_solicitud = $id"
         );
         const res = await statement.executeAsync({ $id: idNum });
-        resultado.ok = res.changes > 0;
-        if (!resultado.ok) {
+        if (res.changes <= 0) {
             resultado.error = "No se pudo cancelar la solicitud.";
+            return resultado;
         }
+
+        const costoServicio = Number(infoSol.costo) || 1;
+        const idSolicitante = Number(infoSol.id_solicitante);
+        const idAnunciante = infoSol.id_anunciante ? Number(infoSol.id_anunciante) : null;
+        const nombreServicio = String(infoSol.nombre_servicio || "Servicio");
+
+        // 3. Consultar si existía un intercambio registrado para esta solicitud
+        let idIntercambio = null;
+        const stmtInter = await bd.prepareAsync(
+            "select id_intercambio from intercambios where id_solicitud = $id limit 1"
+        );
+        try {
+            const resInter = await stmtInter.executeAsync({ $id: idNum });
+            const filaInter = await resInter.getFirstAsync();
+            if (filaInter?.id_intercambio) {
+                idIntercambio = Number(filaInter.id_intercambio);
+            }
+        } finally {
+            try { await stmtInter.finalizeAsync(); } catch { }
+        }
+
+        // 4. Regresar los créditos al solicitante y registrar el movimiento
+        if (idSolicitante) {
+            const stmtReembolso = await bd.prepareAsync(
+                "update usuarios set creditos = coalesce(creditos, 0) + $costo where id_usuario = $id"
+            );
+            try {
+                await stmtReembolso.executeAsync({
+                    $costo: costoServicio,
+                    $id: idSolicitante,
+                });
+            } finally {
+                try { await stmtReembolso.finalizeAsync(); } catch { }
+            }
+
+            await registrarMovimientoCredito(bd, {
+                tipo_movimiento: 'Ajuste_positivo',
+                cantidad_creditos: costoServicio,
+                descripcion: `Reembolso por cancelación de servicio: ${nombreServicio}`,
+                id_usuario: idSolicitante,
+                id_intercambio: idIntercambio,
+            });
+            resultado.creditosDevueltos = costoServicio;
+        }
+
+        // 5. Si la solicitud había sido aceptada (o ya tenía intercambio), descontar los créditos del anunciante
+        const fueAceptada =
+            estadoPrevio === "aceptada" ||
+            estadoPrevio === "aceptado" ||
+            idIntercambio !== null;
+
+        if (fueAceptada && idAnunciante && idAnunciante !== idSolicitante) {
+            const stmtDescuento = await bd.prepareAsync(
+                "update usuarios set creditos = max(0, coalesce(creditos, 0) - $costo) where id_usuario = $id"
+            );
+            try {
+                await stmtDescuento.executeAsync({
+                    $costo: costoServicio,
+                    $id: idAnunciante,
+                });
+            } finally {
+                try { await stmtDescuento.finalizeAsync(); } catch { }
+            }
+
+            await registrarMovimientoCredito(bd, {
+                tipo_movimiento: 'Ajuste_negativo',
+                cantidad_creditos: costoServicio,
+                descripcion: `Descuento por cancelación de servicio: ${nombreServicio}`,
+                id_usuario: idAnunciante,
+                id_intercambio: idIntercambio,
+            });
+            resultado.descontadoAnunciante = true;
+        }
+
+        resultado.ok = true;
     } catch (err) {
         resultado.error = err.message;
     } finally {
@@ -964,16 +1285,23 @@ export const registrarServicioUsuario = async (
     let statement = null;
     try {
         const bd = await conectarBD();
+        const nombreLimpio = String(nombre ?? "").trim();
+
+        if (await existeServicioDuplicado(bd, nombreLimpio)) {
+            resultado.error = "Ya existe un servicio registrado con ese nombre.";
+            return resultado;
+        }
+
         const idAnun = Number(id_anunciante) || 1;
         const costoNum = Number(costo_creditos_hora) || 1;
         const idCat = await resolverIdCategoria(bd, nombre_categoria);
 
         statement = await bd.prepareAsync(
             `insert into servicios (nombre, descripcion, costo_creditos_hora, estado, id_anunciante, id_categoria)
-             values ($nombre, $descripcion, $costo, 'Aprobado', $id_anunciante, $id_categoria)`
+             values ($nombre, $descripcion, $costo, 'Pendiente', $id_anunciante, $id_categoria)`
         );
         const res = await statement.executeAsync({
-            $nombre: String(nombre).trim(),
+            $nombre: nombreLimpio,
             $descripcion: String(descripcion ?? "").trim(),
             $costo: costoNum,
             $id_anunciante: idAnun,
@@ -1124,12 +1452,14 @@ export const obtenerServicios = async (id_usuario = null, excluir_anunciante = n
             resultado.servicios = await result.getAllAsync();
         } else if (excluir_anunciante) {
             statement = await bd.prepareAsync(
-                `${baseSelect} and s.id_anunciante != $excluir_id order by s.id_servicio desc`
+                `${baseSelect} and lower(trim(coalesce(s.estado, 'Pendiente'))) = 'aprobado' and s.id_anunciante != $excluir_id order by s.id_servicio desc`
             );
             const result = await statement.executeAsync({ $excluir_id: Number(excluir_anunciante) });
             resultado.servicios = await result.getAllAsync();
         } else {
-            statement = await bd.prepareAsync(`${baseSelect} order by s.id_servicio desc`);
+            statement = await bd.prepareAsync(
+                `${baseSelect} order by case when lower(trim(coalesce(s.estado, 'Pendiente'))) = 'pendiente' then 0 else 1 end, s.id_servicio desc`
+            );
             const result = await statement.executeAsync();
             resultado.servicios = await result.getAllAsync();
         }
@@ -1174,7 +1504,7 @@ export const obtenerServiciosDisponiblesParaSolicitar = async (id_usuario_actual
             from servicios as s
             left join categorias as c on s.id_categoria = c.id_categoria
             left join usuarios as u on s.id_anunciante = u.id_usuario
-            where lower(trim(coalesce(s.estado, 'Aprobado'))) != 'eliminado'
+            where lower(trim(coalesce(s.estado, 'Pendiente'))) = 'aprobado'
               and s.id_anunciante != $id_actual
             order by s.id_servicio desc
         `);
@@ -1770,15 +2100,21 @@ export const actualizarEstadoSolicitud = async (id_solicitud, nuevoEstado) => {
         }
 
         const estadoDestino = String(nuevoEstado).trim();
+        const estadoDestinoLower = estadoDestino.toLowerCase();
         const esAceptar =
-            estadoDestino.toLowerCase() === "aceptada" ||
-            estadoDestino.toLowerCase() === "aceptado";
+            estadoDestinoLower === "aceptada" ||
+            estadoDestinoLower === "aceptado";
+        const esRechazar =
+            estadoDestinoLower === "rechazada" ||
+            estadoDestinoLower === "rechazado";
 
-        // 1. Consultar estado actual, costo del servicio e id del anunciante
+        // 1. Consultar estado actual, costo del servicio, solicitante y anunciante
         const stmtInfo = await bd.prepareAsync(`
             select
                 sol.estado as estado_actual,
+                sol.id_solicitante,
                 s.id_anunciante,
+                s.nombre as nombre_servicio,
                 coalesce(s.costo_creditos_hora, 1) as costo
             from solicitudes as sol
             inner join servicios as s on sol.id_servicio = s.id_servicio
@@ -1799,6 +2135,10 @@ export const actualizarEstadoSolicitud = async (id_solicitud, nuevoEstado) => {
         }
 
         const estadoPrevio = String(infoSol.estado_actual || "").trim().toLowerCase();
+        const costoServicio = Number(infoSol.costo) || 1;
+        const idAnunciante = infoSol.id_anunciante ? Number(infoSol.id_anunciante) : null;
+        const idSolicitante = infoSol.id_solicitante ? Number(infoSol.id_solicitante) : null;
+        const nombreServicio = String(infoSol.nombre_servicio || "Servicio");
 
         // 2. Actualizar el estado de la solicitud
         statement = await bd.prepareAsync(
@@ -1814,11 +2154,8 @@ export const actualizarEstadoSolicitud = async (id_solicitud, nuevoEstado) => {
             return resultado;
         }
 
-        // 3. Si pasa de 'Pendiente' a 'Aceptada', acreditar las monedas/créditos al anunciante
-        if (esAceptar && estadoPrevio === "pendiente" && infoSol.id_anunciante) {
-            const costoServicio = Number(infoSol.costo) || 1;
-            const idAnunciante = Number(infoSol.id_anunciante);
-
+        // 3. Si pasa de 'Pendiente' a 'Aceptada', acreditar créditos al anunciante y registrar intercambio + movimiento
+        if (esAceptar && estadoPrevio === "pendiente" && idAnunciante) {
             const stmtSumar = await bd.prepareAsync(
                 "update usuarios set creditos = coalesce(creditos, 0) + $costo where id_usuario = $id"
             );
@@ -1831,6 +2168,68 @@ export const actualizarEstadoSolicitud = async (id_solicitud, nuevoEstado) => {
             } finally {
                 try { await stmtSumar.finalizeAsync(); } catch { }
             }
+
+            // Registrar el intercambio en la tabla `intercambios`
+            let idIntercambio = null;
+            const stmtInter = await bd.prepareAsync(
+                "insert or ignore into intercambios (creditos_intercambiados, id_solicitud) values ($creditos, $id_solicitud)"
+            );
+            try {
+                const resInter = await stmtInter.executeAsync({
+                    $creditos: costoServicio,
+                    $id_solicitud: idNum,
+                });
+                if (resInter?.lastInsertRowId) {
+                    idIntercambio = Number(resInter.lastInsertRowId);
+                }
+            } finally {
+                try { await stmtInter.finalizeAsync(); } catch { }
+            }
+
+            if (!idIntercambio) {
+                const stmtBuscarInter = await bd.prepareAsync(
+                    "select id_intercambio from intercambios where id_solicitud = $id_solicitud limit 1"
+                );
+                try {
+                    const resBuscar = await stmtBuscarInter.executeAsync({ $id_solicitud: idNum });
+                    const filaInter = await resBuscar.getFirstAsync();
+                    if (filaInter?.id_intercambio) {
+                        idIntercambio = Number(filaInter.id_intercambio);
+                    }
+                } finally {
+                    try { await stmtBuscarInter.finalizeAsync(); } catch { }
+                }
+            }
+
+            await registrarMovimientoCredito(bd, {
+                tipo_movimiento: 'Ganado',
+                cantidad_creditos: costoServicio,
+                descripcion: `Intercambio aceptado: ${nombreServicio}`,
+                id_usuario: idAnunciante,
+                id_intercambio: idIntercambio,
+            });
+        }
+
+        // 4. Si pasa de 'Pendiente' a 'Rechazada', regresar los créditos al solicitante y registrar el movimiento
+        if (esRechazar && estadoPrevio === "pendiente" && idSolicitante) {
+            const stmtReembolso = await bd.prepareAsync(
+                "update usuarios set creditos = coalesce(creditos, 0) + $costo where id_usuario = $id"
+            );
+            try {
+                await stmtReembolso.executeAsync({
+                    $costo: costoServicio,
+                    $id: idSolicitante,
+                });
+            } finally {
+                try { await stmtReembolso.finalizeAsync(); } catch { }
+            }
+
+            await registrarMovimientoCredito(bd, {
+                tipo_movimiento: 'Ajuste_positivo',
+                cantidad_creditos: costoServicio,
+                descripcion: `Reembolso por rechazo de servicio: ${nombreServicio}`,
+                id_usuario: idSolicitante,
+            });
         }
 
         resultado.ok = true;
@@ -1910,6 +2309,12 @@ export const modificarServicioUsuario = async (
             nombre_categoria,
         } = datos;
 
+        const nombreLimpio = String(nombre ?? "").trim();
+        if (await existeServicioDuplicado(bd, nombreLimpio, idServ)) {
+            resultado.error = "Ya existe otro servicio registrado con ese nombre.";
+            return resultado;
+        }
+
         const categoriaElegida = String(categoria ?? nombre_categoria ?? "").trim();
         const costoNum =
             Number(costo_creditos_hora) ||
@@ -1927,7 +2332,7 @@ export const modificarServicioUsuario = async (
              where id_servicio = $id_servicio`
         );
         const res = await statement.executeAsync({
-            $nombre: String(nombre ?? "").trim(),
+            $nombre: nombreLimpio,
             $descripcion: String(descripcion ?? "").trim(),
             $costo: costoNum,
             $id_categoria: Number(idCat),
@@ -2002,7 +2407,7 @@ export const obtenerServiciosParaAprender = async (
             from servicios as s
             inner join usuarios as u on s.id_anunciante = u.id_usuario
             left join categorias as c on s.id_categoria = c.id_categoria
-            where lower(trim(coalesce(s.estado, 'Aprobado'))) != 'eliminado'
+            where lower(trim(coalesce(s.estado, 'Pendiente'))) = 'aprobado'
               and trim(coalesce(s.nombre, '')) != ''
         `;
 

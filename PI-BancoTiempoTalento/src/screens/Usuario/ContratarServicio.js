@@ -116,11 +116,12 @@ export default function ContratarServicio() {
     setModalExitoVisible(true);
   };
 
-  const handleAceptarExito = () => {
+  const handleAceptarExito = async () => {
     setModalExitoVisible(false);
+    const uid = await resolverIdUsuario();
     router.replace({
-      pathname: '/historial',
-      params: servicio.usuarioId ? { id: String(servicio.usuarioId) } : {},
+      pathname: '/(usuario)/(tabs)/historial',
+      params: uid ? { id: String(uid) } : {},
     });
   };
 

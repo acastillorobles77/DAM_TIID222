@@ -38,6 +38,7 @@ create table if not exists usuarios (
 );
 
 insert or ignore into usuarios (nombre_completo, telefono, correo, contraseña) values ('Angel', '1234567890', 'angel@gmail.com', 'SeMeOlvido01');
+insert or ignore into usuarios (nombre_completo, telefono, correo, contraseña, id_rol) values ('Alex', '1122334455', 'alex@gmail.com', 'SeMeOlvido01', 2); 
 insert or ignore into usuarios (nombre_completo, telefono, correo, contraseña, id_rol) values ('Superusuario', '9876543211', 'superuser@gmail.com', 'SeMeOlvido01', 3);
 
 

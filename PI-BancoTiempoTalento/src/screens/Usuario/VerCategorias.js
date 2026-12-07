@@ -1,4 +1,4 @@
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import {
   View,
@@ -10,66 +10,34 @@ import {
 } from 'react-native';
 import { obtenerCategorias } from '../../bancoRepository';
 
-const categoriasBase = [
-  {
-    nombre: 'Salud',
-    descripcion: 'Bienestar, hábitos saludables y primeros auxilios',
-    icono: '✚',
-    color: '#EAF2FF',
-    colorIcono: '#3978C8',
-  },
-  {
-    nombre: 'Hogar',
-    descripcion: 'Mantenimiento, orden y tareas del hogar',
-    icono: '✿',
-    color: '#E8F7ED',
-    colorIcono: '#29945A',
-  },
-  {
-    nombre: 'Idiomas',
-    descripcion: 'Práctica y aprendizaje de distintos idiomas',
-    icono: '文',
-    color: '#F2EAFE',
-    colorIcono: '#8254B9',
-  },
-  {
-    nombre: 'Tecnología',
-    descripcion: 'Programación, diseño, datos y herramientas digitales',
-    icono: '▣',
-    color: '#EAF4FC',
-    colorIcono: '#3785B9',
-  },
-  {
-    nombre: 'Deportes',
-    descripcion: 'Entrenamiento físico, rutinas y disciplinas deportivas',
-    icono: '⚽',
-    color: '#FFF4E5',
-    colorIcono: '#D97706',
-  },
-  {
-    nombre: 'Desarrollo Profesional',
-    descripcion: 'Liderazgo, finanzas, gestión y habilidades laborales',
-    icono: '💼',
-    color: '#EEF2FF',
-    colorIcono: '#4F46E5',
-  },
-];
-
-const paletasExtra = [
+const paletasCategorias = [
+  { icono: '✚', color: '#EAF2FF', colorIcono: '#3978C8' },
+  { icono: '✿', color: '#E8F7ED', colorIcono: '#29945A' },
+  { icono: '文', color: '#F2EAFE', colorIcono: '#8254B9' },
+  { icono: '▣', color: '#EAF4FC', colorIcono: '#3785B9' },
+  { icono: '⚽', color: '#FFF4E5', colorIcono: '#D97706' },
+  { icono: '💼', color: '#EEF2FF', colorIcono: '#4F46E5' },
   { icono: '★', color: '#E0F2FE', colorIcono: '#0284C7' },
   { icono: '◈', color: '#FCE7F3', colorIcono: '#DB2777' },
-  { icono: '❖', color: '#ECFDF5', colorIcono: '#059669' },
-  { icono: '✦', color: '#FEF3C7', colorIcono: '#B45309' },
 ];
 
 export default function Categorias() {
+  const { id } = useLocalSearchParams();
   const [categoriasBD, setCategoriasBD] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState('');
 
   const cargarCategorias = useCallback(async () => {
-    const { categorias } = await obtenerCategorias();
-    if (Array.isArray(categorias)) {
-      setCategoriasBD(categorias);
+    setCargando(true);
+    const resultado = await obtenerCategorias();
+    if (resultado.error) {
+      setError(resultado.error);
+      setCategoriasBD([]);
+    } else {
+      setError('');
+      setCategoriasBD(Array.isArray(resultado.categorias) ? resultado.categorias : []);
     }
+    setCargando(false);
   }, []);
 
   useFocusEffect(
@@ -78,43 +46,22 @@ export default function Categorias() {
     }, [cargarCategorias])
   );
 
-  // Combina las categorías base con las registradas en SQLite sin duplicar por nombre
-  const mapaCategorias = new Map();
-
-  categoriasBase.forEach((cat) => {
-    mapaCategorias.set(cat.nombre.trim().toLowerCase(), cat);
+  const todasLasCategorias = categoriasBD.map((fila, idx) => {
+    const paleta = paletasCategorias[idx % paletasCategorias.length];
+    return {
+      id_categoria: fila.id_categoria,
+      nombre: String(fila.nombre || '').trim(),
+      descripcion: String(fila.descripcion || 'Categoría registrada en el sistema').trim(),
+      icono: paleta.icono,
+      color: paleta.color,
+      colorIcono: paleta.colorIcono,
+    };
   });
-
-  categoriasBD.forEach((fila, idx) => {
-    const nombreLimpio = (fila.nombre || '').trim();
-    if (!nombreLimpio) return;
-
-    const clave = nombreLimpio.toLowerCase();
-    const existente = mapaCategorias.get(clave);
-    const paleta = paletasExtra[idx % paletasExtra.length];
-
-    if (existente) {
-      mapaCategorias.set(clave, {
-        ...existente,
-        descripcion: fila.descripcion || existente.descripcion,
-      });
-    } else {
-      mapaCategorias.set(clave, {
-        nombre: nombreLimpio,
-        descripcion: fila.descripcion || 'Categoría registrada en el sistema',
-        icono: paleta.icono,
-        color: paleta.color,
-        colorIcono: paleta.colorIcono,
-      });
-    }
-  });
-
-  const todasLasCategorias = Array.from(mapaCategorias.values());
 
   const abrirCategoria = (nombreCategoria) => {
     router.push({
       pathname: '/explorarservicios',
-      params: { categoria: nombreCategoria },
+      params: id ? { id, categoria: nombreCategoria } : { categoria: nombreCategoria },
     });
   };
 
@@ -134,38 +81,48 @@ export default function Categorias() {
         </Text>
 
         <View style={estilos.listaCategorias}>
-          {todasLasCategorias.map((cat, index) => (
-            <Pressable
-              key={`${cat.nombre}-${index}`}
-              style={estilos.tarjetaCategoria}
-              onPress={() => abrirCategoria(cat.nombre)}
-            >
-              <View
-                style={[
-                  estilos.iconoCategoria,
-                  { backgroundColor: cat.color },
-                ]}
+          {cargando ? (
+            <Text style={estilos.textoEstado}>Cargando categorías...</Text>
+          ) : error !== '' ? (
+            <Text style={estilos.textoError}>{error}</Text>
+          ) : todasLasCategorias.length === 0 ? (
+            <Text style={estilos.textoEstado}>
+              No hay categorías registradas todavía.
+            </Text>
+          ) : (
+            todasLasCategorias.map((cat) => (
+              <Pressable
+                key={String(cat.id_categoria)}
+                style={estilos.tarjetaCategoria}
+                onPress={() => abrirCategoria(cat.nombre)}
               >
-                <Text
+                <View
                   style={[
-                    estilos.simboloCategoria,
-                    { color: cat.colorIcono },
+                    estilos.iconoCategoria,
+                    { backgroundColor: cat.color },
                   ]}
                 >
-                  {cat.icono}
-                </Text>
-              </View>
+                  <Text
+                    style={[
+                      estilos.simboloCategoria,
+                      { color: cat.colorIcono },
+                    ]}
+                  >
+                    {cat.icono}
+                  </Text>
+                </View>
 
-              <View style={estilos.infoCategoria}>
-                <Text style={estilos.nombreCategoria}>{cat.nombre}</Text>
-                <Text style={estilos.descripcionCategoria} numberOfLines={2}>
-                  {cat.descripcion}
-                </Text>
-              </View>
+                <View style={estilos.infoCategoria}>
+                  <Text style={estilos.nombreCategoria}>{cat.nombre}</Text>
+                  <Text style={estilos.descripcionCategoria} numberOfLines={2}>
+                    {cat.descripcion}
+                  </Text>
+                </View>
 
-              <Text style={estilos.flecha}>›</Text>
-            </Pressable>
-          ))}
+                <Text style={estilos.flecha}>›</Text>
+              </Pressable>
+            ))
+          )}
         </View>
       </ScrollView>
     </View>
@@ -249,5 +206,17 @@ const estilos = StyleSheet.create({
     fontSize: 24,
     color: '#999999',
     marginLeft: 8,
+  },
+  textoEstado: {
+    fontSize: 13,
+    color: '#6B7280',
+    textAlign: 'center',
+    marginTop: 24,
+  },
+  textoError: {
+    fontSize: 13,
+    color: '#D93025',
+    textAlign: 'center',
+    marginTop: 24,
   },
 });
