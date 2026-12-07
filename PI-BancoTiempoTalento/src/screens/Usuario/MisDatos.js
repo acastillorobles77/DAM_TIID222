@@ -15,7 +15,7 @@ import {
   obtenerUsuarioPorId,
   actualizarDatosUsuario,
 } from '../../bancoRepository';
-import { validarContraseña } from '../../bancoService';
+import { validarContraseña, validarCorreo, validarNombre, validarTelefono } from '../../bancoService';
 
 export default function MisDatos() {
   const { id } = useLocalSearchParams();
@@ -96,6 +96,21 @@ export default function MisDatos() {
 
     const quiereCambiarPass =
       nuevaContraseña.length > 0 || confirmarContraseña.length > 0;
+
+    const validacionNombre = validarNombre(nombreInput);
+    if (!validacionNombre.ok) {
+      Alert.alert("Error", "- " + validacionNombre.errores.join("- "), [{ text: 'Aceptar' }]);
+      return;
+    }
+    if (!validarCorreo(correoInput)) {
+      Alert.alert("Error", "El formato del correo no es correcto.", [{ text: 'Aceptar' }]);
+      return;
+    }
+    const validacionTelefono = validarTelefono(telefonoInput);
+    if (!validacionTelefono.ok) {
+      Alert.alert("Error", "- " + validacionTelefono.errores.join("- "), [{ text: 'Aceptar' }]);
+      return;
+    }
 
     if (quiereCambiarPass) {
       if (nuevaContraseña !== confirmarContraseña) {
