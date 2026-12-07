@@ -1,9 +1,10 @@
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
   TextInput,
+  ToastAndroid,
   StyleSheet,
   StatusBar,
   Pressable,
@@ -12,7 +13,7 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { obtenerUsuarioPorId } from '../../bancoRepository';
+import { obtenerUsuarioPorId, suspenderUsuario, usuarioEstaSuspendido } from '../../bancoRepository';
 
 export default function ModificarDatosUsuario() {
 
@@ -29,12 +30,50 @@ export default function ModificarDatosUsuario() {
   const [contraseña, setContraseña] = useState("");
   const [contraseñaVisible, setContraseñaVisible] = useState(false);
 
+  // States para el boton de suspender/activar usuario
+  const [estiloBotonSuspender, setEstiloBotonSuspender] = useState(estilos.botonSuspender);
+  const [textoSuspender, setTextoSuspender] = useState("Suspender usuario");
+
+  const handleSuspender = async () => {
+    const resultadoSuspendido = await usuarioEstaSuspendido(id_usuario);
+    if (resultadoSuspendido.error !== "") {
+      setError(resultadoSuspendido.error);
+      return;
+    }
+
+    if (resultadoSuspendido.suspendido) {
+      // si se encuentra suspendido lo activamos
+      const resultadoActivacion = await suspenderUsuario(id_usuario, false);
+      if (resultadoActivacion.ok) {
+        ToastAndroid.show("El usuario ha sido activado.", ToastAndroid.SHORT);
+        setTextoSuspender("Suspender usuario");
+        setEstiloBotonSuspender(estilos.botonSuspender);
+      }
+      else {
+        setError(resultadoActivacion.error);
+      }
+    }
+    else {
+      // si está activo lo suspendemos
+      const resultadoSuspension = await suspenderUsuario(id_usuario, true);
+      if (resultadoSuspension.ok) {
+        ToastAndroid.show("El usuario ha sido suspendido.", ToastAndroid.SHORT);
+        setTextoSuspender("Activar usuario");
+        setEstiloBotonSuspender(estilos.botonActivar);
+      }
+      else {
+        setError(resultadoSuspension.error);
+      }
+    }
+  };
+
 
   // Hook para cargar los datos del usuario al cargar la screen
   useFocusEffect(
     useCallback(() => {
       const cargarUsuario = async () => {
         const resultadoUsuario = await obtenerUsuarioPorId(id_usuario);
+        const resultadoSuspendido = await usuarioEstaSuspendido(id_usuario);
         const usuario = resultadoUsuario.usuario;
         if (usuario) {
           setNombreOriginal(usuario.nombre_completo);
@@ -45,6 +84,19 @@ export default function ModificarDatosUsuario() {
         }
         else {
           setError(usuario.error);
+        }
+        if (resultadoSuspendido.suspendido) {
+          setTextoSuspender("Activar usuario");
+          setEstiloBotonSuspender(estilos.botonActivar);
+        }
+        else {
+          if (resultadoSuspendido.error !== "") { // si hay un error
+            setError(resultadoSuspendido.error);
+          }
+          else {
+            setTextoSuspender("Suspender usuario");
+            setEstiloBotonSuspender(estilos.botonSuspender);
+          }
         }
       };
 
@@ -72,8 +124,7 @@ export default function ModificarDatosUsuario() {
 
   // Esta función restaura los datos originales.
   const cancelarCambios = () => {
-    setNombre(nombreOriginal);
-    setCorreo(correoOriginal);
+    router.back();
   };
 
   return (
@@ -208,6 +259,16 @@ export default function ModificarDatosUsuario() {
             </Text>
           </Pressable>
 
+          {/* Botón para suspender/activar al usuario */}
+          <Pressable
+            style={estiloBotonSuspender}
+            onPress={handleSuspender}
+          >
+            <Text style={estilos.textoBoton}>
+              {textoSuspender}
+            </Text>
+          </Pressable>
+
           {/* Botón para cancelar los cambios */}
           <Pressable
             style={estilos.botonCancelar}
@@ -225,7 +286,7 @@ export default function ModificarDatosUsuario() {
 
       </KeyboardAvoidingView>
 
-      {/* Ventana emergente de confirmación */}
+      {/* Ventana emergente de confirmación de actualización de los datos */}
       <Modal
         transparent={true}
         visible={mostrarConfirmacion}
@@ -244,7 +305,7 @@ export default function ModificarDatosUsuario() {
             </Text>
 
             <Text style={estilos.mensajeModal}>
-              Se actualizarán el nombre y el correo electrónico
+              Se actualizarán los datos
               del usuario. ¿Deseas continuar?
             </Text>
 
@@ -449,6 +510,26 @@ const estilos = StyleSheet.create({
     width: '100%',
     height: 44,
     backgroundColor: '#1675E8',
+    borderRadius: 7,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 8,
+  },
+
+  botonSuspender: {
+    width: '100%',
+    height: 44,
+    backgroundColor: '#ff0000ff',
+    borderRadius: 7,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 8,
+  },
+
+  botonActivar: {
+    width: '100%',
+    height: 44,
+    backgroundColor: '#37ff00ff',
     borderRadius: 7,
     justifyContent: 'center',
     alignItems: 'center',

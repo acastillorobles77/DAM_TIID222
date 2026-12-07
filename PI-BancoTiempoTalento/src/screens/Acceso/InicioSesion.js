@@ -40,6 +40,10 @@ export default function InicioSesion() {
     if (resultado.error == "") {
       if (resultado.usuario) {
         const usuario = resultado.usuario;
+        if (usuario.estado !== "Activo") {
+          Alert.alert("Error", "Tu cuenta se encuentra suspendida. Ponte en contacto con un Administrador para obtener más información.", [{ text: 'Aceptar' }]);
+          return;
+        }
         let dest = "";
         switch (usuario.rol) {
           case "Usuario":

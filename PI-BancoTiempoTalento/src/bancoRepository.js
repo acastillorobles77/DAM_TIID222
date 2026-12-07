@@ -114,6 +114,55 @@ export const obtenerRolDeUsuario = async (id_usuario) => {
     return resultado;
 };
 
+export const suspenderUsuario = async (id_usuario, suspender) => {
+    let resultado = { ok: false, error: "" };
+    let statement = null;
+    try {
+        const bd = await conectarBD();
+        statement = await bd.prepareAsync(`update usuarios set estado='${suspender ? "Suspendido" : "Activo"}' where id_usuario=$id_usuario`);
+        const result = await statement.executeAsync({ $id_usuario: Number(id_usuario) });
+        resultado.ok = result.changes === 1;
+    }
+    catch (err) {
+        resultado.error = err.message;
+    }
+    finally {
+        if (statement) {
+            try {
+                await statement.finalizeAsync();
+            }
+            catch { }
+        }
+    }
+    return resultado;
+};
+
+export const usuarioEstaSuspendido = async (id_usuario) => {
+    let resultado = { suspendido: false, error: "" };
+    let statement = null;
+    try {
+        const bd = await conectarBD();
+        statement = await bd.prepareAsync("select estado from usuarios where id_usuario=$id_usuario");
+        const result = await statement.executeAsync({ $id_usuario: Number(id_usuario) });
+        const row = await result.getFirstAsync();
+        if (row) {
+            resultado.suspendido = row.estado === "Suspendido";
+        }
+    }
+    catch (err) {
+        resultado.error = err.message;
+    }
+    finally {
+        if (statement) {
+            try {
+                await statement.finalizeAsync();
+            }
+            catch { }
+        }
+    }
+    return resultado;
+};
+
 
 // Operaciones de categorías
 
