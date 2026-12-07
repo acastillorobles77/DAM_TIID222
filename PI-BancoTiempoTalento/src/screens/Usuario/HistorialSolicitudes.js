@@ -1,521 +1,349 @@
 import React, { useCallback, useState } from 'react';
 import {
-  View,
-  Text,
-  ScrollView,
   StyleSheet,
-  StatusBar,
+  Text,
+  View,
+  ScrollView,
   Pressable,
-  Modal,
   Alert,
+  SafeAreaView,
+  StatusBar,
 } from 'react-native';
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
-  obtenerSolicitudesPorUsuario,
   cancelarSolicitud,
+  completarSolicitud,
+  obtenerSolicitudesPorUsuario,
+  obtenerUsuarioActivoId,
 } from '../../bancoRepository';
-
-const estilosPorCategoria = {
-  Deportes: { icono: '⚽', color: '#E2F5E8', colorIcono: '#29945A' },
-  Idiomas: { icono: '文', color: '#F2EAFE', colorIcono: '#8254B9' },
-  Tecnología: { icono: '▣', color: '#EAF2FF', colorIcono: '#3978C8' },
-  'Desarrollo Profesional': { icono: '✦', color: '#FFF1E3', colorIcono: '#D98A36' },
-  Salud: { icono: '✚', color: '#EAF2FF', colorIcono: '#3978C8' },
-  Hogar: { icono: '✿', color: '#E8F7ED', colorIcono: '#29945A' },
-};
 
 export default function HistorialSolicitudes() {
   const params = useLocalSearchParams();
-  const rawId = params.id ?? params.usuarioId ?? params.id_usuario;
-  const idParam = rawId && !Number.isNaN(Number(rawId)) ? Number(rawId) : null;
+  const paramId = params.id ?? params.usuarioId ?? null;
 
   const [solicitudes, setSolicitudes] = useState([]);
-  const [filtroActivo, setFiltroActivo] = useState('Todos');
   const [cargando, setCargando] = useState(true);
-  const [solicitudDetalle, setSolicitudDetalle] = useState(null);
-  const [cancelando, setCancelando] = useState(false);
 
-  const filtros = ['Todos', 'Pendientes', 'Aprobadas', 'Canceladas'];
-
-  const cargarSolicitudes = useCallback(async () => {
+  const cargarHistorial = useCallback(async () => {
     setCargando(true);
-    const { solicitudes: datos, error } = await obtenerSolicitudesPorUsuario(
-      idParam
-    );
-    setCargando(false);
+    try {
+      const idActivo = paramId ?? (await obtenerUsuarioActivoId());
+      if (!idActivo) {
+        setSolicitudes([]);
+        return;
+      }
 
-    if (error) {
-      Alert.alert('Error', error);
-      return;
+      const res = await obtenerSolicitudesPorUsuario(idActivo);
+      if (!res.error && Array.isArray(res.solicitudes)) {
+        setSolicitudes(res.solicitudes);
+      } else {
+        setSolicitudes([]);
+      }
+    } finally {
+      setCargando(false);
     }
-    setSolicitudes(Array.isArray(datos) ? datos : []);
-  }, [idParam]);
+  }, [paramId]);
 
   useFocusEffect(
     useCallback(() => {
-      cargarSolicitudes();
-    }, [cargarSolicitudes])
+      cargarHistorial();
+    }, [cargarHistorial])
   );
 
-  const normalizarEstadoVisible = (estado) => {
-    if (estado === 'Aceptada' || estado === 'Aprobada') return 'Aprobada';
-    if (estado === 'Cancelada' || estado === 'Rechazada') return 'Cancelada';
-    return 'Pendiente';
-  };
-
-  const solicitudesFiltradas = solicitudes.filter((solicitud) => {
-    const estadoVisible = normalizarEstadoVisible(solicitud.estado);
-    if (filtroActivo === 'Todos') return true;
-    if (filtroActivo === 'Pendientes') return estadoVisible === 'Pendiente';
-    if (filtroActivo === 'Aprobadas') return estadoVisible === 'Aprobada';
-    if (filtroActivo === 'Canceladas') return estadoVisible === 'Cancelada';
-    return true;
-  });
-
-  const obtenerColorEstado = (estadoVisible) => {
-    if (estadoVisible === 'Aprobada') {
-      return { fondo: '#E4F5E9', texto: '#29945A' };
-    }
-    if (estadoVisible === 'Pendiente') {
-      return { fondo: '#E6F0FF', texto: '#3978C8' };
-    }
-    return { fondo: '#FDEAEA', texto: '#D9534F' };
-  };
-
-  const handleConfirmarCancelacion = () => {
-    if (!solicitudDetalle || cancelando) return;
-
+  const manejarCompletar = (idSolicitud) => {
     Alert.alert(
-      'Cancelar solicitud',
-      `¿Deseas cancelar la solicitud de "${solicitudDetalle.nombre}"?`,
+      'Completar aprendizaje',
+      '¿Marcar este servicio como completado? Podrás volver a solicitarlo después si lo deseas.',
       [
-        { text: 'No', style: 'cancel' },
+        { text: 'Cancelar', style: 'cancel' },
         {
-          text: 'Sí',
-          style: 'destructive',
+          text: 'Sí, completar',
           onPress: async () => {
-            setCancelando(true);
-            const res = await cancelarSolicitud(solicitudDetalle.id);
-            setCancelando(false);
-
-            if (!res.ok) {
-              Alert.alert('Error', res.error || 'No se pudo cancelar.');
-              return;
+            const res = await completarSolicitud(idSolicitud);
+            if (res.ok) {
+              await cargarHistorial();
+            } else {
+              Alert.alert('Error', res.error || 'No se pudo completar.');
             }
-
-            setSolicitudDetalle(null);
-            await cargarSolicitudes();
-            Alert.alert('Solicitud cancelada', 'El estado cambió a Cancelada.');
           },
         },
       ]
     );
   };
 
+  const manejarCancelar = (idSolicitud) => {
+    Alert.alert(
+      'Cancelar solicitud',
+      '¿Seguro que deseas cancelar esta solicitud?',
+      [
+        { text: 'No', style: 'cancel' },
+        {
+          text: 'Sí, cancelar',
+          style: 'destructive',
+          onPress: async () => {
+            const res = await cancelarSolicitud(idSolicitud);
+            if (res.ok) {
+              await cargarHistorial();
+            } else {
+              Alert.alert('Error', res.error || 'No se pudo cancelar.');
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const manejarCalificar = (item) => {
+    router.push({
+      pathname: '/calificarservicio',
+      params: {
+        idServicio: item.id_servicio ? String(item.id_servicio) : '',
+        idEvaluado: item.id_anunciante ? String(item.id_anunciante) : '',
+        usuarioId: item.id_solicitante ? String(item.id_solicitante) : '',
+        titulo: item.nombre || 'Servicio',
+        categoria: item.categoria || 'General',
+        autor: item.prestador || 'Usuario prestador',
+      },
+    });
+  };
+
   return (
-    <View style={estilos.contenedorPrincipal}>
-      <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
+    <SafeAreaView style={styles.contenedor}>
+      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
 
-      {/* Filtros por estado */}
-      <View style={estilos.seccionFiltros}>
-        <ScrollView
-          horizontal={true}
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={estilos.contenedorFiltros}
-        >
-          {filtros.map((filtro, indice) => (
-            <Pressable
-              key={indice}
-              style={[
-                estilos.botonFiltro,
-                filtroActivo === filtro && estilos.filtroActivo,
-              ]}
-              onPress={() => setFiltroActivo(filtro)}
-            >
-              <Text
-                style={[
-                  estilos.textoFiltro,
-                  filtroActivo === filtro && estilos.textoFiltroActivo,
-                ]}
-              >
-                {filtro}
-              </Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-      </View>
-
-      {/* Listado de solicitudes */}
       <ScrollView
-        style={estilos.contenido}
+        contentContainerStyle={styles.contenido}
         showsVerticalScrollIndicator={false}
       >
-        {solicitudesFiltradas.map((solicitud, index) => {
-          const estadoVisible = normalizarEstadoVisible(solicitud.estado);
-          const colorEstado = obtenerColorEstado(estadoVisible);
-          const estiloCat = estilosPorCategoria[solicitud.categoria] || {
-            icono: '◈',
-            color: '#EAF2FF',
-            colorIcono: '#3978C8',
-          };
+        <View style={styles.encabezado}>
+          <Text style={styles.tituloPantalla}>Historial de solicitudes</Text>
+        </View>
 
-          return (
-            <Pressable
-              key={solicitud.id ?? index}
-              style={estilos.tarjetaSolicitud}
-              onPress={() => setSolicitudDetalle(solicitud)}
-            >
-              <View
-                style={[
-                  estilos.iconoServicio,
-                  { backgroundColor: estiloCat.color },
-                ]}
-              >
-                <Text
-                  style={[
-                    estilos.simboloServicio,
-                    { color: estiloCat.colorIcono },
-                  ]}
-                >
-                  {estiloCat.icono}
-                </Text>
-              </View>
-
-              <View style={estilos.informacionSolicitud}>
-                <Text style={estilos.nombreServicio}>
-                  {solicitud.nombre}
-                </Text>
-
-                <Text style={estilos.datoSolicitud}>
-                  ♟ {solicitud.prestador}
-                </Text>
-
-                <Text style={estilos.datoSolicitud}>
-                  ▦ {solicitud.categoria}
-                </Text>
-
-                <Text style={estilos.datoSolicitud}>
-                  ◷ {solicitud.duracion || '1 hora'}
-                </Text>
-              </View>
-
-              <View style={estilos.contenedorEstado}>
-                <View
-                  style={[
-                    estilos.etiquetaEstado,
-                    { backgroundColor: colorEstado.fondo },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      estilos.textoEstado,
-                      { color: colorEstado.texto },
-                    ]}
-                  >
-                    {estadoVisible}
-                  </Text>
-                </View>
-
-                <Text style={estilos.flechaSolicitud}>›</Text>
-              </View>
-            </Pressable>
-          );
-        })}
-
-        {!cargando && solicitudesFiltradas.length === 0 && (
-          <View style={estilos.contenedorVacio}>
-            <Text style={estilos.iconoVacio}>◷</Text>
-            <Text style={estilos.textoVacio}>
-              No hay solicitudes en este estado.
+        {cargando ? (
+          <Text style={styles.textoEstado}>Cargando historial...</Text>
+        ) : solicitudes.length === 0 ? (
+          <View style={styles.cajaVacia}>
+            <Text style={styles.textoVacio}>
+              Aún no has realizado solicitudes con esta cuenta.
             </Text>
           </View>
-        )}
-      </ScrollView>
-
-      {/* Modal de detalle y cancelación de la solicitud */}
-      <Modal
-        visible={Boolean(solicitudDetalle)}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setSolicitudDetalle(null)}
-      >
-        <View style={estilos.fondoModal}>
-          {solicitudDetalle && (() => {
-            const estadoVisible = normalizarEstadoVisible(
-              solicitudDetalle.estado
-            );
-            const colorEstado = obtenerColorEstado(estadoVisible);
-            const puedeCancelar = estadoVisible === 'Pendiente';
+        ) : (
+          solicitudes.map((item) => {
+            const estadoActual = String(item.estado || 'Pendiente');
+            const estadoMinuscula = estadoActual.toLowerCase();
+            const estaCompletada =
+              estadoMinuscula === 'completada' || estadoMinuscula === 'completado';
+            const estaCancelada =
+              estadoMinuscula === 'cancelada' || estadoMinuscula === 'cancelado';
+            const puedeCompletar = !estaCompletada && !estaCancelada;
+            const puedeCancelar = estadoMinuscula === 'pendiente';
 
             return (
-              <View style={estilos.cajaModal}>
-                <Text style={estilos.tituloModal}>
-                  {solicitudDetalle.nombre}
-                </Text>
-
-                <View
-                  style={[
-                    estilos.etiquetaEstadoModal,
-                    { backgroundColor: colorEstado.fondo },
-                  ]}
-                >
+              <View key={item.id} style={styles.tarjeta}>
+                <View style={styles.filaSuperior}>
+                  <Text style={styles.categoria}>{item.categoria}</Text>
                   <Text
                     style={[
-                      estilos.textoEstado,
-                      { color: colorEstado.texto },
+                      styles.badgeEstado,
+                      estaCompletada && styles.estadoCompletada,
+                      estaCancelada && styles.estadoCancelada,
                     ]}
                   >
-                    {estadoVisible}
+                    {estadoActual}
                   </Text>
                 </View>
 
-                <View style={estilos.filaDetalle}>
-                  <Text style={estilos.etiquetaDetalle}>Prestador:</Text>
-                  <Text style={estilos.valorDetalle}>
-                    {solicitudDetalle.prestador}
-                  </Text>
-                </View>
+                <Text style={styles.tituloServicio}>{item.nombre}</Text>
+                <Text style={styles.detalle}>Ofrecido por: {item.prestador}</Text>
+                <Text style={styles.detalle}>Duración: {item.duracion}</Text>
 
-                <View style={estilos.filaDetalle}>
-                  <Text style={estilos.etiquetaDetalle}>Categoría:</Text>
-                  <Text style={estilos.valorDetalle}>
-                    {solicitudDetalle.categoria}
-                  </Text>
-                </View>
-
-                <View style={estilos.filaDetalle}>
-                  <Text style={estilos.etiquetaDetalle}>Duración:</Text>
-                  <Text style={estilos.valorDetalle}>
-                    {solicitudDetalle.duracion || '1 hora'}
-                  </Text>
-                </View>
-
-                {solicitudDetalle.descripcion ? (
-                  <View style={estilos.bloqueDescripcion}>
-                    <Text style={estilos.etiquetaDetalle}>Descripción:</Text>
-                    <Text style={estilos.textoDescripcion}>
-                      {solicitudDetalle.descripcion}
-                    </Text>
-                  </View>
+                {item.mensaje ? (
+                  <Text style={styles.mensaje}>“{item.mensaje}”</Text>
                 ) : null}
 
-                <View style={estilos.botonesModal}>
+                <View style={styles.filaAcciones}>
+                  {puedeCompletar && (
+                    <Pressable
+                      style={styles.botonCompletar}
+                      onPress={() => manejarCompletar(item.id)}
+                    >
+                      <Text style={styles.textoCompletar}>✓ Completar</Text>
+                    </Pressable>
+                  )}
+
                   <Pressable
-                    style={estilos.botonCerrar}
-                    onPress={() => setSolicitudDetalle(null)}
-                    disabled={cancelando}
+                    style={styles.botonCalificar}
+                    onPress={() => manejarCalificar(item)}
                   >
-                    <Text style={estilos.textoCerrar}>Cerrar</Text>
+                    <Text style={styles.textoCalificar}>★ Calificar</Text>
                   </Pressable>
 
                   {puedeCancelar && (
                     <Pressable
-                      style={estilos.botonCancelarSol}
-                      onPress={handleConfirmarCancelacion}
-                      disabled={cancelando}
+                      style={styles.botonCancelar}
+                      onPress={() => manejarCancelar(item.id)}
                     >
-                      <Text style={estilos.textoCancelarSol}>
-                        {cancelando ? 'Cancelando...' : 'Cancelar solicitud'}
-                      </Text>
+                      <Text style={styles.textoCancelar}>Cancelar</Text>
                     </Pressable>
                   )}
                 </View>
               </View>
             );
-          })()}
-        </View>
-      </Modal>
-    </View>
+          })
+        )}
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
-const estilos = StyleSheet.create({
-  contenedorPrincipal: {
+const styles = StyleSheet.create({
+  contenedor: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
-  },
-  seccionFiltros: {
-    width: '100%',
-    paddingVertical: 13,
-    borderBottomWidth: 1,
-    borderBottomColor: '#EEEEEE',
-  },
-  contenedorFiltros: {
-    paddingHorizontal: 15,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  botonFiltro: {
-    paddingHorizontal: 15,
-    paddingVertical: 9,
-    borderRadius: 8,
-    backgroundColor: '#F4F5F7',
-    marginRight: 9,
-  },
-  filtroActivo: {
-    backgroundColor: '#EAF2FF',
-  },
-  textoFiltro: {
-    fontSize: 12,
-    color: '#777777',
-  },
-  textoFiltroActivo: {
-    color: '#3978C8',
-    fontWeight: 'bold',
-  },
-  contenido: {
-    flex: 1,
-    paddingHorizontal: 15,
-    paddingTop: 15,
-  },
-  tarjetaSolicitud: {
-    width: '100%',
-    minHeight: 100,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#EEEEEE',
-    borderRadius: 10,
-    padding: 10,
-    marginBottom: 12,
-  },
-  iconoServicio: {
-    width: 43,
-    height: 43,
-    borderRadius: 9,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 10,
-  },
-  simboloServicio: {
-    fontSize: 22,
-    fontWeight: 'bold',
-  },
-  informacionSolicitud: {
-    flex: 1,
-  },
-  nombreServicio: {
-    fontSize: 12,
-    fontWeight: 'bold',
-    color: '#222222',
-    marginBottom: 5,
-  },
-  datoSolicitud: {
-    fontSize: 10,
-    color: '#777777',
-    marginBottom: 3,
-  },
-  contenedorEstado: {
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    alignSelf: 'stretch',
-    paddingVertical: 5,
-  },
-  etiquetaEstado: {
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 6,
-  },
-  textoEstado: {
-    fontSize: 9,
-    fontWeight: 'bold',
-  },
-  flechaSolicitud: {
-    fontSize: 22,
-    color: '#AAAAAA',
-  },
-  contenedorVacio: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 60,
-  },
-  iconoVacio: {
-    fontSize: 38,
-    color: '#AAAAAA',
-    marginBottom: 12,
-  },
-  textoVacio: {
-    fontSize: 13,
-    color: '#888888',
-  },
-  fondoModal: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  cajaModal: {
-    width: '100%',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    padding: 20,
-  },
-  tituloModal: {
-    fontSize: 17,
-    fontWeight: 'bold',
-    color: '#1F2937',
-    marginBottom: 8,
-  },
-  etiquetaEstadoModal: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 6,
-    marginBottom: 14,
-  },
-  filaDetalle: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  etiquetaDetalle: {
-    fontSize: 12,
-    fontWeight: 'bold',
-    color: '#6B7280',
-  },
-  valorDetalle: {
-    fontSize: 12,
-    color: '#1F2937',
-    fontWeight: '600',
-  },
-  bloqueDescripcion: {
-    marginTop: 4,
-    marginBottom: 14,
-  },
-  textoDescripcion: {
-    fontSize: 12,
-    color: '#4B5563',
-    marginTop: 4,
-    lineHeight: 18,
-  },
-  botonesModal: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: 10,
-    marginTop: 8,
-  },
-  botonCerrar: {
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 8,
     backgroundColor: '#F3F4F6',
   },
-  textoCerrar: {
-    fontSize: 12,
-    fontWeight: 'bold',
-    color: '#374151',
+  contenido: {
+    padding: 20,
+    paddingBottom: 36,
   },
-  botonCancelarSol: {
-    paddingVertical: 10,
-    paddingHorizontal: 16,
+  encabezado: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 16,
+    marginTop: 8,
+  },
+  botonVolver: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    marginRight: 10,
+  },
+  textoVolver: {
+    fontSize: 28,
+    fontWeight: 'bold',
+    color: '#1E3A8A',
+  },
+  tituloPantalla: {
+    fontSize: 22,
+    fontWeight: 'bold',
+    color: '#1F2937',
+  },
+  textoEstado: {
+    fontSize: 14,
+    color: '#6B7280',
+    textAlign: 'center',
+    marginTop: 24,
+  },
+  cajaVacia: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    padding: 24,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    alignItems: 'center',
+    marginTop: 12,
+  },
+  textoVacio: {
+    fontSize: 14,
+    color: '#6B7280',
+    textAlign: 'center',
+  },
+  tarjeta: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    marginBottom: 14,
+  },
+  filaSuperior: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  categoria: {
+    fontSize: 11,
+    fontWeight: 'bold',
+    color: '#2165E8',
+    textTransform: 'uppercase',
+  },
+  badgeEstado: {
+    fontSize: 11,
+    fontWeight: 'bold',
+    color: '#D97706',
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
     borderRadius: 8,
-    backgroundColor: '#EF4444',
   },
-  textoCancelarSol: {
-    fontSize: 12,
+  estadoCompletada: {
+    color: '#047857',
+    backgroundColor: '#D1FAE5',
+  },
+  estadoCancelada: {
+    color: '#DC2626',
+    backgroundColor: '#FEE2E2',
+  },
+  tituloServicio: {
+    fontSize: 17,
     fontWeight: 'bold',
-    color: '#FFFFFF',
+    color: '#111827',
+    marginBottom: 4,
+  },
+  detalle: {
+    fontSize: 13,
+    color: '#4B5563',
+    marginBottom: 2,
+  },
+  mensaje: {
+    fontSize: 13,
+    fontStyle: 'italic',
+    color: '#6B7280',
+    marginTop: 6,
+  },
+  filaAcciones: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
+    gap: 8,
+    marginTop: 14,
+  },
+  botonCompletar: {
+    backgroundColor: '#D1FAE5',
+    borderWidth: 1,
+    borderColor: '#34D399',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  textoCompletar: {
+    color: '#065F46',
+    fontWeight: 'bold',
+    fontSize: 13,
+  },
+  botonCalificar: {
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#F59E0B',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  textoCalificar: {
+    color: '#B45309',
+    fontWeight: 'bold',
+    fontSize: 13,
+  },
+  botonCancelar: {
+    backgroundColor: '#FEE2E2',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  textoCancelar: {
+    color: '#DC2626',
+    fontWeight: 'bold',
+    fontSize: 13,
   },
 });

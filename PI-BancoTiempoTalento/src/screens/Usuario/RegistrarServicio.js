@@ -1,348 +1,357 @@
 import React, { useCallback, useState } from 'react';
 import {
-  View,
+  StyleSheet,
   Text,
+  View,
   TextInput,
   ScrollView,
-  StyleSheet,
-  StatusBar,
   Pressable,
   Alert,
-  KeyboardAvoidingView,
-  Platform,
+  SafeAreaView,
+  StatusBar,
 } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
   obtenerCategorias,
   obtenerUsuarioActivoId,
-  registrarServicioUsuario,
+  registrarServicio,
 } from '../../bancoRepository';
 
-const categoriasBase = [
-  'Salud',
-  'Hogar',
-  'Idiomas',
-  'Tecnología',
-  'Deportes',
-  'Desarrollo Profesional',
+const DURACIONES = [
+  { etiqueta: '1 Hora', creditos: 1 },
+  { etiqueta: '1.5 Horas', creditos: 1.5 },
+  { etiqueta: '2 Horas', creditos: 2 },
 ];
 
 export default function RegistrarServicio() {
   const params = useLocalSearchParams();
-  const rawId = params.id ?? params.usuarioId ?? null;
-  const idParam = rawId && !Number.isNaN(Number(rawId)) ? Number(rawId) : null;
-
-  // Datos opcionales si se abrió con información de un servicio de referencia/contratación
-  const tituloReferencia = params.titulo ?? params.nombre ?? '';
-  const autorReferencia = params.autor ?? params.prestador ?? '';
-  const categoriaReferencia = params.categoria ?? '';
-  const duracionReferencia = params.duracion ?? '';
-  const costoReferencia = params.costo ?? '';
-  const descripcionReferencia = params.descripcion ?? '';
-
-  const tieneInfoReferencia = Boolean(
-    tituloReferencia || autorReferencia || descripcionReferencia
-  );
+  const paramId = params.id ?? params.usuarioId ?? null;
 
   const [nombre, setNombre] = useState('');
   const [descripcion, setDescripcion] = useState('');
-  const [creditosHora, setCreditosHora] = useState('1');
-  const [categoriaSeleccionada, setCategoriaSeleccionada] = useState('Tecnología');
-  const [categoriasOpciones, setCategoriasOpciones] = useState(categoriasBase);
+  const [categoriasBD, setCategoriasBD] = useState([]);
+  const [categoriaSeleccionada, setCategoriaSeleccionada] = useState('');
+  const [duracionSeleccionada, setDuracionSeleccionada] = useState(DURACIONES[0]);
   const [guardando, setGuardando] = useState(false);
+
+  const cargarCategorias = useCallback(async () => {
+    const res = await obtenerCategorias();
+    if (!res.error && Array.isArray(res.categorias)) {
+      const limpias = res.categorias
+        .map((c) => String(c?.nombre || '').trim())
+        .filter(Boolean);
+
+      const unicas = Array.from(
+        new Map(limpias.map((nombreCat) => [nombreCat.toLowerCase(), nombreCat])).values()
+      );
+
+      setCategoriasBD(unicas);
+      setCategoriaSeleccionada((prev) => {
+        if (prev && unicas.some((c) => c.toLowerCase() === prev.toLowerCase())) {
+          return prev;
+        }
+        return unicas[0] || '';
+      });
+    } else {
+      setCategoriasBD([]);
+    }
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
-      let activo = true;
-      const cargarCategorias = async () => {
-        const { categorias } = await obtenerCategorias();
-        if (!activo) return;
-
-        const mapa = new Map();
-        categoriasBase.forEach((n) => mapa.set(n.trim().toLowerCase(), n));
-
-        if (Array.isArray(categorias)) {
-          categorias.forEach((c) => {
-            const limpio = (c?.nombre || '').trim();
-            if (limpio && !mapa.has(limpio.toLowerCase())) {
-              mapa.set(limpio.toLowerCase(), limpio);
-            }
-          });
-        }
-
-        const listaFinal = Array.from(mapa.values());
-        setCategoriasOpciones(listaFinal);
-        if (listaFinal.length > 0 && !listaFinal.includes(categoriaSeleccionada)) {
-          setCategoriaSeleccionada(listaFinal[0]);
-        }
-      };
-
       cargarCategorias();
-      return () => {
-        activo = false;
-      };
-    }, [categoriaSeleccionada])
+    }, [cargarCategorias])
   );
 
-  const handleGuardarServicio = async () => {
+  const handleGuardar = async () => {
     if (guardando) return;
 
-    if (!nombre.trim()) {
-      Alert.alert('Campo obligatorio', 'Ingresa el nombre de tu servicio o habilidad.');
+    const nombreLimpio = nombre.trim();
+    const descripcionLimpia = descripcion.trim();
+    const categoriaFinal = categoriaSeleccionada.trim();
+
+    if (!nombreLimpio) {
+      Alert.alert('Campo requerido', 'Escribe el nombre del servicio que vas a ofrecer.');
       return;
     }
 
-    const costoNum = parseFloat(String(creditosHora || '1').replace(/[^0-9.]/g, ''));
-    if (!costoNum || Number.isNaN(costoNum) || costoNum <= 0) {
-      Alert.alert('Dato inválido', 'Ingresa una cantidad válida de créditos por hora.');
+    if (!categoriaFinal) {
+      Alert.alert(
+        'Categoría requerida',
+        'No hay categorías disponibles en la base de datos para seleccionar.'
+      );
       return;
     }
 
     setGuardando(true);
-    const idUsuario = idParam ?? (await obtenerUsuarioActivoId()) ?? 1;
+    try {
+      const idUsuario = paramId ?? (await obtenerUsuarioActivoId());
+      if (!idUsuario) {
+        Alert.alert('Sesión requerida', 'No se encontró un usuario activo.');
+        return;
+      }
 
-    const res = await registrarServicioUsuario(
-      nombre.trim(),
-      descripcion.trim(),
-      costoNum,
-      idUsuario,
-      categoriaSeleccionada
-    );
+      const res = await registrarServicio(
+        idUsuario,
+        nombreLimpio,
+        descripcionLimpia || `Servicio de ${nombreLimpio}`,
+        categoriaFinal,
+        duracionSeleccionada.etiqueta
+      );
 
-    setGuardando(false);
-
-    if (!res.ok) {
-      Alert.alert('Error', res.error || 'No se pudo publicar el servicio.');
-      return;
+      if (res.ok) {
+        setNombre('');
+        setDescripcion('');
+        Alert.alert('¡Listo!', 'Tu servicio se registró correctamente.', [
+          {
+            text: 'Aceptar',
+            onPress: () => router.back(),
+          },
+        ]);
+      } else {
+        Alert.alert('Error', res.error || 'No se pudo registrar el servicio.');
+      }
+    } finally {
+      setGuardando(false);
     }
-
-    Alert.alert(
-      'Servicio publicado',
-      `Se guardó "${nombre.trim()}" en la categoría "${categoriaSeleccionada}".`,
-      [
-        {
-          text: 'Aceptar',
-          onPress: () => router.back(),
-        },
-      ]
-    );
   };
 
   return (
-    <KeyboardAvoidingView
-      style={estilos.contenedor}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-    >
-      <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
+    <SafeAreaView style={styles.contenedor}>
+      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+
       <ScrollView
-        style={estilos.scroll}
-        contentContainerStyle={estilos.contenido}
+        contentContainerStyle={styles.contenido}
         showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
       >
+        <View style={styles.encabezado}>
+          <Pressable style={styles.botonVolver} onPress={() => router.back()}>
+            <Text style={styles.textoVolver}>‹</Text>
+          </Pressable>
+          <Text style={styles.titulo}>Registrar servicio</Text>
+        </View>
 
-        <Text style={estilos.subtitulo}>
-          Publica un servicio para compartir tus conocimientos con la comunidad
-        </Text>
-
-        {tieneInfoReferencia && (
-          <View style={estilos.tarjetaReferencia}>
-            <Text style={estilos.etiquetaReferencia}>
-              INFORMACIÓN DEL SERVICIO
-            </Text>
-            {tituloReferencia ? (
-              <Text style={estilos.tituloReferencia}>
-                {String(tituloReferencia)}
-              </Text>
-            ) : null}
-            {autorReferencia ? (
-              <Text style={estilos.datoReferencia}>
-                👤 {String(autorReferencia)}
-              </Text>
-            ) : null}
-            {(categoriaReferencia || duracionReferencia) ? (
-              <Text style={estilos.datoReferencia}>
-                {categoriaReferencia ? `▦ ${String(categoriaReferencia)}` : ''}
-                {categoriaReferencia && duracionReferencia ? ' · ' : ''}
-                {duracionReferencia ? `◷ ${String(duracionReferencia)}` : ''}
-              </Text>
-            ) : null}
-            {costoReferencia ? (
-              <Text style={estilos.costoReferencia}>
-                {String(costoReferencia)}
-              </Text>
-            ) : null}
-            {descripcionReferencia ? (
-              <Text style={estilos.descReferencia}>
-                {String(descripcionReferencia)}
-              </Text>
-            ) : null}
-          </View>
-        )}
-
-        <Text style={estilos.etiqueta}>Nombre del servicio o habilidad</Text>
+        <Text style={styles.etiqueta}>Nombre del servicio</Text>
         <TextInput
-          style={estilos.input}
-          placeholder="Ej. Clases de guitarra o Soporte en Excel"
+          style={styles.input}
+          placeholder="Ej. Clases de guitarra o reparación de PC"
           placeholderTextColor="#9CA3AF"
           value={nombre}
           onChangeText={setNombre}
         />
 
-        <Text style={estilos.etiqueta}>Categoría</Text>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={estilos.chipsScroll}
-          contentContainerStyle={estilos.chipsContent}
-        >
-          {categoriasOpciones.map((cat) => {
-            const activa = cat.toLowerCase() === categoriaSeleccionada.toLowerCase();
+        <Text style={styles.etiqueta}>Descripción</Text>
+        <TextInput
+          style={[styles.input, styles.textArea]}
+          placeholder="Describe en qué consiste lo que enseñas o realizas..."
+          placeholderTextColor="#9CA3AF"
+          value={descripcion}
+          onChangeText={setDescripcion}
+          multiline
+          numberOfLines={3}
+        />
+
+        <Text style={styles.etiqueta}>Categoría</Text>
+        {categoriasBD.length === 0 ? (
+          <Text style={styles.textoAyuda}>
+            Aún no hay categorías registradas en la base de datos.
+          </Text>
+        ) : (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.chipsScroll}
+            contentContainerStyle={styles.chipsContent}
+          >
+            {categoriasBD.map((cat) => {
+              const activa = cat.toLowerCase() === categoriaSeleccionada.toLowerCase();
+              return (
+                <Pressable
+                  key={cat}
+                  style={[styles.chip, activa && styles.chipActivo]}
+                  onPress={() => setCategoriaSeleccionada(cat)}
+                >
+                  <Text style={[styles.chipTexto, activa && styles.chipTextoActivo]}>
+                    {cat}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        )}
+
+        <Text style={styles.etiqueta}>Duración y créditos</Text>
+        <View style={styles.filaDuracion}>
+          {DURACIONES.map((d) => {
+            const seleccionada = d.etiqueta === duracionSeleccionada.etiqueta;
             return (
               <Pressable
-                key={cat}
-                style={[estilos.chip, activa && estilos.chipActivo]}
-                onPress={() => setCategoriaSeleccionada(cat)}
+                key={d.etiqueta}
+                style={[styles.opcionDuracion, seleccionada && styles.opcionDuracionActiva]}
+                onPress={() => setDuracionSeleccionada(d)}
               >
-                <Text style={[estilos.chipTexto, activa && estilos.chipTextoActivo]}>
-                  {cat}
+                <Text
+                  style={[
+                    styles.textoDuracion,
+                    seleccionada && styles.textoDuracionActiva,
+                  ]}
+                >
+                  {d.etiqueta}
+                </Text>
+                <Text
+                  style={[
+                    styles.subtextoDuracion,
+                    seleccionada && styles.textoDuracionActiva,
+                  ]}
+                >
+                  🪙 {d.creditos}
                 </Text>
               </Pressable>
             );
           })}
-        </ScrollView>
-
-        <Text style={estilos.etiqueta}>Créditos por hora</Text>
-        <TextInput
-          style={estilos.input}
-          placeholder="1"
-          placeholderTextColor="#9CA3AF"
-          keyboardType="decimal-pad"
-          value={creditosHora}
-          onChangeText={setCreditosHora}
-        />
-
-        <Text style={estilos.etiqueta}>Descripción</Text>
-        <TextInput
-          style={[estilos.input, estilos.textArea]}
-          placeholder="Describe en qué consiste lo que vas a enseñar o apoyar..."
-          placeholderTextColor="#9CA3AF"
-          multiline
-          numberOfLines={4}
-          value={descripcion}
-          onChangeText={setDescripcion}
-        />
+        </View>
 
         <Pressable
-          style={estilos.botonGuardar}
-          onPress={handleGuardarServicio}
+          style={[styles.botonGuardar, guardando && styles.botonDeshabilitado]}
+          onPress={handleGuardar}
           disabled={guardando}
         >
-          <Text style={estilos.textoBotonGuardar}>
+          <Text style={styles.textoGuardar}>
             {guardando ? 'Guardando...' : 'Publicar servicio'}
           </Text>
         </Pressable>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
-const estilos = StyleSheet.create({
-  contenedor: { flex: 1, backgroundColor: '#FFFFFF' },
-  scroll: { flex: 1 },
-  contenido: { padding: 20, paddingBottom: 36 },
-  headerRow: {
+const styles = StyleSheet.create({
+  contenedor: {
+    flex: 1,
+    backgroundColor: '#F3F4F6',
+  },
+  contenido: {
+    padding: 20,
+    paddingBottom: 36,
+  },
+  encabezado: {
     flexDirection: 'row',
     alignItems: 'center',
+    marginBottom: 18,
     marginTop: 6,
-    marginBottom: 8,
   },
-  backButton: { padding: 6, marginRight: 10 },
-  backButtonText: { fontSize: 26, fontWeight: 'bold', color: '#1E3A8A' },
-  tituloHeader: { fontSize: 21, fontWeight: 'bold', color: '#1E3A8A' },
-  subtitulo: { fontSize: 13, color: '#6B7280', marginBottom: 18 },
-  tarjetaReferencia: {
-    backgroundColor: '#EFF6FF',
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-    borderRadius: 10,
-    padding: 14,
-    marginBottom: 16,
+  botonVolver: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    marginRight: 10,
   },
-  etiquetaReferencia: {
-    fontSize: 10,
+  textoVolver: {
+    fontSize: 28,
     fontWeight: 'bold',
     color: '#1E3A8A',
-    marginBottom: 4,
   },
-  tituloReferencia: {
-    fontSize: 15,
+  titulo: {
+    fontSize: 22,
     fontWeight: 'bold',
     color: '#1F2937',
-    marginBottom: 2,
-  },
-  datoReferencia: {
-    fontSize: 12,
-    color: '#4B5563',
-    marginTop: 2,
-  },
-  costoReferencia: {
-    fontSize: 12,
-    fontWeight: 'bold',
-    color: '#10B981',
-    marginTop: 4,
-  },
-  descReferencia: {
-    fontSize: 12,
-    color: '#374151',
-    marginTop: 6,
-    lineHeight: 17,
   },
   etiqueta: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: 'bold',
     color: '#374151',
     marginBottom: 6,
     marginTop: 8,
   },
+  textoAyuda: {
+    fontSize: 12,
+    color: '#6B7280',
+    marginBottom: 12,
+  },
   input: {
-    backgroundColor: '#F9FAFB',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#D1D5DB',
-    borderRadius: 8,
+    borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 11,
     fontSize: 14,
-    color: '#1F2937',
+    color: '#111827',
+    marginBottom: 10,
   },
   textArea: {
-    minHeight: 96,
+    minHeight: 84,
     textAlignVertical: 'top',
   },
-  chipsScroll: { marginVertical: 4 },
-  chipsContent: { gap: 8, paddingRight: 8 },
+  chipsScroll: {
+    marginBottom: 12,
+  },
+  chipsContent: {
+    gap: 8,
+    paddingRight: 8,
+  },
   chip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#D1D5DB',
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
   },
   chipActivo: {
     backgroundColor: '#1E3A8A',
     borderColor: '#1E3A8A',
   },
-  chipTexto: { fontSize: 12, fontWeight: '600', color: '#374151' },
-  chipTextoActivo: { color: '#FFFFFF' },
-  botonGuardar: {
-    marginTop: 22,
-    backgroundColor: '#1E3A8A',
-    paddingVertical: 15,
-    borderRadius: 8,
+  chipTexto: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#374151',
+  },
+  chipTextoActivo: {
+    color: '#FFFFFF',
+  },
+  filaDuracion: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 4,
+    marginBottom: 22,
+  },
+  opcionDuracion: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
+    borderRadius: 10,
+    paddingVertical: 10,
     alignItems: 'center',
   },
-  textoBotonGuardar: {
+  opcionDuracionActiva: {
+    backgroundColor: '#EFF6FF',
+    borderColor: '#2563EB',
+  },
+  textoDuracion: {
+    fontSize: 13,
+    fontWeight: 'bold',
+    color: '#1F2937',
+  },
+  subtextoDuracion: {
+    fontSize: 11,
+    color: '#059669',
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  textoDuracionActiva: {
+    color: '#1D4ED8',
+  },
+  botonGuardar: {
+    backgroundColor: '#2563EB',
+    borderRadius: 10,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  botonDeshabilitado: {
+    opacity: 0.6,
+  },
+  textoGuardar: {
     color: '#FFFFFF',
     fontSize: 15,
     fontWeight: 'bold',

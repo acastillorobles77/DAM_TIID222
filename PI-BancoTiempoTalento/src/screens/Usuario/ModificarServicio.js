@@ -1,348 +1,389 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
-  View,
+  StyleSheet,
   Text,
+  View,
   TextInput,
   ScrollView,
-  StyleSheet,
-  StatusBar,
   Pressable,
   Alert,
-  KeyboardAvoidingView,
-  Platform,
+  SafeAreaView,
+  StatusBar,
 } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
+  modificarServicioUsuario,
   obtenerCategorias,
   obtenerServicioPorId,
-  modificarServicioUsuario,
 } from '../../bancoRepository';
 
-const categoriasBase = [
-  'Salud',
-  'Hogar',
-  'Idiomas',
-  'Tecnología',
-  'Deportes',
-  'Desarrollo Profesional',
+const DURACIONES = [
+  { etiqueta: '1 Hora', creditos: 1 },
+  { etiqueta: '1.5 Horas', creditos: 1.5 },
+  { etiqueta: '2 Horas', creditos: 2 },
 ];
-
-const parsearServicioParam = (raw) => {
-  if (!raw) return null;
-  if (typeof raw === 'object') return raw;
-  try {
-    const parsed = JSON.parse(String(raw));
-    return parsed && typeof parsed === 'object' ? parsed : null;
-  } catch {
-    return null;
-  }
-};
 
 export default function ModificarServicio() {
   const params = useLocalSearchParams();
-  const objServicio = parsearServicioParam(params.servicio);
+  const idServicio = params.idServicio ?? params.id ?? null;
 
-  const idServicio =
-    params.idServicio ??
-    params.id ??
-    params.id_servicio ??
-    objServicio?.id_servicio ??
-    objServicio?.id ??
-    null;
-
-  const nombreInicialParam =
-    params.nombre ??
-    params.nombre_servicio ??
-    params.titulo ??
-    objServicio?.nombre ??
-    objServicio?.titulo ??
-    '';
-
-  const descripcionInicialParam =
-    params.descripcion ?? objServicio?.descripcion ?? '';
-
-  const categoriaInicialParam =
-    params.categoria ??
-    params.nombre_categoria ??
-    objServicio?.categoria ??
-    'Tecnología';
-
-  const costoInicialParam =
-    params.costo_creditos_hora ??
-    params.creditos ??
-    objServicio?.costo_creditos_hora ??
-    (params.costo
-      ? String(params.costo).replace(/[^0-9.]/g, '')
-      : objServicio?.costo
-      ? String(objServicio.costo).replace(/[^0-9.]/g, '')
-      : '1');
-
-  const [nombre, setNombre] = useState(String(nombreInicialParam || ''));
-  const [descripcion, setDescripcion] = useState(String(descripcionInicialParam || ''));
-  const [creditosHora, setCreditosHora] = useState(String(costoInicialParam || '1'));
-  const [categoriaSeleccionada, setCategoriaSeleccionada] = useState(
-    String(categoriaInicialParam || 'Tecnología')
-  );
-  const [categoriasOpciones, setCategoriasOpciones] = useState(categoriasBase);
+  const [nombre, setNombre] = useState('');
+  const [descripcion, setDescripcion] = useState('');
+  const [categoriasBD, setCategoriasBD] = useState([]);
+  const [categoriaSeleccionada, setCategoriaSeleccionada] = useState('');
+  const [duracionSeleccionada, setDuracionSeleccionada] = useState(DURACIONES[0]);
+  const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
 
-  useEffect(() => {
-    if (nombreInicialParam) {
-      setNombre(String(nombreInicialParam));
+  const cargarDatos = useCallback(async () => {
+    setCargando(true);
+    try {
+      const [{ categorias }, { servicio }] = await Promise.all([
+        obtenerCategorias(),
+        idServicio ? obtenerServicioPorId(idServicio) : Promise.resolve({ servicio: null }),
+      ]);
+
+      const listaCats = Array.isArray(categorias)
+        ? categorias.map((c) => String(c?.nombre || '').trim()).filter(Boolean)
+        : [];
+
+      const unicas = Array.from(
+        new Map(listaCats.map((c) => [c.toLowerCase(), c])).values()
+      );
+      setCategoriasBD(unicas);
+
+      if (servicio) {
+        setNombre(String(servicio.nombre || ''));
+        setDescripcion(String(servicio.descripcion || ''));
+
+        const catServicio = String(servicio.categoria || '').trim();
+        const coincidenciaBD = unicas.find(
+          (c) => c.toLowerCase() === catServicio.toLowerCase()
+        );
+        setCategoriaSeleccionada(coincidenciaBD || unicas[0] || '');
+
+        const costoActual = Number(servicio.costo_creditos_hora) || 1;
+        const encontrada = DURACIONES.find((d) => d.creditos === costoActual);
+        setDuracionSeleccionada(
+          encontrada || { etiqueta: `${costoActual} Hora(s)`, creditos: costoActual }
+        );
+      } else {
+        setCategoriaSeleccionada((prev) => prev || unicas[0] || '');
+      }
+    } finally {
+      setCargando(false);
     }
-    if (descripcionInicialParam) {
-      setDescripcion(String(descripcionInicialParam));
-    }
-    if (categoriaInicialParam) {
-      setCategoriaSeleccionada(String(categoriaInicialParam));
-    }
-    if (costoInicialParam) {
-      setCreditosHora(String(costoInicialParam));
-    }
-  }, [
-    nombreInicialParam,
-    descripcionInicialParam,
-    categoriaInicialParam,
-    costoInicialParam,
-  ]);
+  }, [idServicio]);
 
   useFocusEffect(
     useCallback(() => {
-      let activo = true;
-
-      const cargarDatos = async () => {
-        const [{ categorias }, resServ] = await Promise.all([
-          obtenerCategorias(),
-          idServicio ? obtenerServicioPorId(idServicio) : Promise.resolve({ servicio: null }),
-        ]);
-
-        if (!activo) return;
-
-        const servBD = resServ?.servicio;
-        if (servBD) {
-          if (servBD.nombre) {
-            setNombre(String(servBD.nombre));
-          }
-          if (servBD.descripcion !== undefined && servBD.descripcion !== null) {
-            setDescripcion(String(servBD.descripcion));
-          }
-          if (servBD.costo_creditos_hora !== undefined && servBD.costo_creditos_hora !== null) {
-            setCreditosHora(String(servBD.costo_creditos_hora));
-          }
-          if (servBD.categoria) {
-            setCategoriaSeleccionada(String(servBD.categoria));
-          }
-        }
-
-        const mapa = new Map();
-        categoriasBase.forEach((n) => mapa.set(n.trim().toLowerCase(), n));
-
-        const catExtra = servBD?.categoria || categoriaInicialParam;
-        if (catExtra) {
-          const limpioExtra = String(catExtra).trim();
-          if (limpioExtra && !mapa.has(limpioExtra.toLowerCase())) {
-            mapa.set(limpioExtra.toLowerCase(), limpioExtra);
-          }
-        }
-
-        if (Array.isArray(categorias)) {
-          categorias.forEach((c) => {
-            const limpio = (c?.nombre || '').trim();
-            if (limpio && !mapa.has(limpio.toLowerCase())) {
-              mapa.set(limpio.toLowerCase(), limpio);
-            }
-          });
-        }
-
-        setCategoriasOpciones(Array.from(mapa.values()));
-      };
-
       cargarDatos();
-      return () => {
-        activo = false;
-      };
-    }, [idServicio, categoriaInicialParam])
+    }, [cargarDatos])
   );
 
-  const handleGuardarCambios = async () => {
+  const handleActualizar = async () => {
     if (guardando) return;
 
-    if (!nombre.trim()) {
-      Alert.alert('Campo obligatorio', 'El nombre del servicio no puede ir vacío.');
+    const nombreLimpio = nombre.trim();
+    const descripcionLimpia = descripcion.trim();
+    const categoriaFinal = categoriaSeleccionada.trim();
+
+    if (!idServicio) {
+      Alert.alert('Error', 'No se identificó el servicio a modificar.');
       return;
     }
 
-    const costoNum = parseFloat(String(creditosHora || '1').replace(/[^0-9.]/g, ''));
-    if (!costoNum || Number.isNaN(costoNum) || costoNum <= 0) {
-      Alert.alert('Dato inválido', 'Ingresa una cantidad válida de créditos por hora.');
+    if (!nombreLimpio) {
+      Alert.alert('Campo requerido', 'El nombre del servicio no puede estar vacío.');
+      return;
+    }
+
+    if (!categoriaFinal) {
+      Alert.alert(
+        'Categoría requerida',
+        'No hay categorías disponibles en la base de datos para seleccionar.'
+      );
       return;
     }
 
     setGuardando(true);
-    const res = await modificarServicioUsuario(idServicio, {
-      nombre: nombre.trim(),
-      descripcion: descripcion.trim(),
-      costo_creditos_hora: costoNum,
-      categoria: categoriaSeleccionada,
-    });
-    setGuardando(false);
+    try {
+      const res = await modificarServicioUsuario(idServicio, {
+        nombre: nombreLimpio,
+        descripcion: descripcionLimpia,
+        categoria: categoriaFinal,
+        costo_creditos_hora: duracionSeleccionada.creditos,
+        duracion: duracionSeleccionada.etiqueta,
+      });
 
-    if (!res.ok) {
-      Alert.alert('Error', res.error || 'No se pudieron actualizar los datos del servicio.');
-      return;
+      if (res.ok) {
+        Alert.alert('¡Actualizado!', 'Los cambios del servicio se guardaron.', [
+          {
+            text: 'Aceptar',
+            onPress: () => router.back(),
+          },
+        ]);
+      } else {
+        Alert.alert('Error', res.error || 'No se pudo modificar el servicio.');
+      }
+    } finally {
+      setGuardando(false);
     }
-
-    Alert.alert('Cambios guardados', 'Tu servicio se actualizó correctamente.', [
-      {
-        text: 'Aceptar',
-        onPress: () => router.back(),
-      },
-    ]);
   };
 
   return (
-    <KeyboardAvoidingView
-      style={estilos.contenedor}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-    >
-      <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
+    <SafeAreaView style={styles.contenedor}>
+      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+
       <ScrollView
-        style={estilos.scroll}
-        contentContainerStyle={estilos.contenido}
+        contentContainerStyle={styles.contenido}
         showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
       >
+        <View style={styles.encabezado}>
+          <Pressable style={styles.botonVolver} onPress={() => router.back()}>
+            <Text style={styles.textoVolver}>‹</Text>
+          </Pressable>
+          <Text style={styles.titulo}>Modificar servicio</Text>
+        </View>
 
-        <Text style={estilos.subtitulo}>
-          Actualiza la información de tu servicio publicado
-        </Text>
+        {cargando ? (
+          <Text style={styles.textoEstado}>Cargando información del servicio...</Text>
+        ) : (
+          <>
+            <Text style={styles.etiqueta}>Nombre del servicio</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Nombre del servicio"
+              placeholderTextColor="#9CA3AF"
+              value={nombre}
+              onChangeText={setNombre}
+            />
 
-        <Text style={estilos.etiqueta}>Nombre del servicio o habilidad</Text>
-        <TextInput
-          style={estilos.input}
-          placeholder="Nombre del servicio"
-          placeholderTextColor="#9CA3AF"
-          value={nombre}
-          onChangeText={setNombre}
-        />
+            <Text style={styles.etiqueta}>Descripción</Text>
+            <TextInput
+              style={[styles.input, styles.textArea]}
+              placeholder="Descripción del servicio"
+              placeholderTextColor="#9CA3AF"
+              value={descripcion}
+              onChangeText={setDescripcion}
+              multiline
+              numberOfLines={3}
+            />
 
-        <Text style={estilos.etiqueta}>Categoría</Text>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={estilos.chipsScroll}
-          contentContainerStyle={estilos.chipsContent}
-        >
-          {categoriasOpciones.map((cat) => {
-            const activa = cat.toLowerCase() === categoriaSeleccionada.toLowerCase();
-            return (
-              <Pressable
-                key={cat}
-                style={[estilos.chip, activa && estilos.chipActivo]}
-                onPress={() => setCategoriaSeleccionada(cat)}
+            <Text style={styles.etiqueta}>Categoría</Text>
+            {categoriasBD.length === 0 ? (
+              <Text style={styles.textoAyuda}>
+                No hay categorías registradas en la base de datos.
+              </Text>
+            ) : (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={styles.chipsScroll}
+                contentContainerStyle={styles.chipsContent}
               >
-                <Text style={[estilos.chipTexto, activa && estilos.chipTextoActivo]}>
-                  {cat}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+                {categoriasBD.map((cat) => {
+                  const activa = cat.toLowerCase() === categoriaSeleccionada.toLowerCase();
+                  return (
+                    <Pressable
+                      key={cat}
+                      style={[styles.chip, activa && styles.chipActivo]}
+                      onPress={() => setCategoriaSeleccionada(cat)}
+                    >
+                      <Text
+                        style={[styles.chipTexto, activa && styles.chipTextoActivo]}
+                      >
+                        {cat}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            )}
 
-        <Text style={estilos.etiqueta}>Créditos por hora</Text>
-        <TextInput
-          style={estilos.input}
-          placeholder="1"
-          placeholderTextColor="#9CA3AF"
-          keyboardType="decimal-pad"
-          value={creditosHora}
-          onChangeText={setCreditosHora}
-        />
+            <Text style={styles.etiqueta}>Duración y créditos</Text>
+            <View style={styles.filaDuracion}>
+              {DURACIONES.map((d) => {
+                const seleccionada = d.creditos === duracionSeleccionada.creditos;
+                return (
+                  <Pressable
+                    key={d.etiqueta}
+                    style={[
+                      styles.opcionDuracion,
+                      seleccionada && styles.opcionDuracionActiva,
+                    ]}
+                    onPress={() => setDuracionSeleccionada(d)}
+                  >
+                    <Text
+                      style={[
+                        styles.textoDuracion,
+                        seleccionada && styles.textoDuracionActiva,
+                      ]}
+                    >
+                      {d.etiqueta}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.subtextoDuracion,
+                        seleccionada && styles.textoDuracionActiva,
+                      ]}
+                    >
+                      🪙 {d.creditos}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
 
-        <Text style={estilos.etiqueta}>Descripción</Text>
-        <TextInput
-          style={[estilos.input, estilos.textArea]}
-          placeholder="Describe en qué consiste el servicio..."
-          placeholderTextColor="#9CA3AF"
-          multiline
-          numberOfLines={4}
-          value={descripcion}
-          onChangeText={setDescripcion}
-        />
-
-        <Pressable
-          style={estilos.botonGuardar}
-          onPress={handleGuardarCambios}
-          disabled={guardando}
-        >
-          <Text style={estilos.textoBotonGuardar}>
-            {guardando ? 'Guardando...' : 'Guardar cambios'}
-          </Text>
-        </Pressable>
+            <Pressable
+              style={[styles.botonGuardar, guardando && styles.botonDeshabilitado]}
+              onPress={handleActualizar}
+              disabled={guardando}
+            >
+              <Text style={styles.textoGuardar}>
+                {guardando ? 'Guardando cambios...' : 'Guardar cambios'}
+              </Text>
+            </Pressable>
+          </>
+        )}
       </ScrollView>
-    </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
-const estilos = StyleSheet.create({
-  contenedor: { flex: 1, backgroundColor: '#FFFFFF' },
-  scroll: { flex: 1 },
-  contenido: { padding: 20, paddingBottom: 36 },
-  headerRow: {
+const styles = StyleSheet.create({
+  contenedor: {
+    flex: 1,
+    backgroundColor: '#F3F4F6',
+  },
+  contenido: {
+    padding: 20,
+    paddingBottom: 36,
+  },
+  encabezado: {
     flexDirection: 'row',
     alignItems: 'center',
+    marginBottom: 18,
     marginTop: 6,
-    marginBottom: 8,
   },
-  backButton: { padding: 6, marginRight: 10 },
-  backButtonText: { fontSize: 26, fontWeight: 'bold', color: '#1E3A8A' },
-  tituloHeader: { fontSize: 21, fontWeight: 'bold', color: '#1E3A8A' },
-  subtitulo: { fontSize: 13, color: '#6B7280', marginBottom: 18 },
+  botonVolver: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    marginRight: 10,
+  },
+  textoVolver: {
+    fontSize: 28,
+    fontWeight: 'bold',
+    color: '#1E3A8A',
+  },
+  titulo: {
+    fontSize: 22,
+    fontWeight: 'bold',
+    color: '#1F2937',
+  },
+  textoEstado: {
+    fontSize: 14,
+    color: '#6B7280',
+    textAlign: 'center',
+    marginTop: 24,
+  },
   etiqueta: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: 'bold',
     color: '#374151',
     marginBottom: 6,
     marginTop: 8,
   },
+  textoAyuda: {
+    fontSize: 12,
+    color: '#6B7280',
+    marginBottom: 12,
+  },
   input: {
-    backgroundColor: '#F9FAFB',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#D1D5DB',
-    borderRadius: 8,
+    borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 11,
     fontSize: 14,
-    color: '#1F2937',
+    color: '#111827',
+    marginBottom: 10,
   },
   textArea: {
-    minHeight: 96,
+    minHeight: 84,
     textAlignVertical: 'top',
   },
-  chipsScroll: { marginVertical: 4 },
-  chipsContent: { gap: 8, paddingRight: 8 },
+  chipsScroll: {
+    marginBottom: 12,
+  },
+  chipsContent: {
+    gap: 8,
+    paddingRight: 8,
+  },
   chip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#D1D5DB',
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
   },
   chipActivo: {
     backgroundColor: '#1E3A8A',
     borderColor: '#1E3A8A',
   },
-  chipTexto: { fontSize: 12, fontWeight: '600', color: '#374151' },
-  chipTextoActivo: { color: '#FFFFFF' },
-  botonGuardar: {
-    marginTop: 22,
-    backgroundColor: '#1E3A8A',
-    paddingVertical: 15,
-    borderRadius: 8,
+  chipTexto: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#374151',
+  },
+  chipTextoActivo: {
+    color: '#FFFFFF',
+  },
+  filaDuracion: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 4,
+    marginBottom: 22,
+  },
+  opcionDuracion: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
+    borderRadius: 10,
+    paddingVertical: 10,
     alignItems: 'center',
   },
-  textoBotonGuardar: {
+  opcionDuracionActiva: {
+    backgroundColor: '#EFF6FF',
+    borderColor: '#2563EB',
+  },
+  textoDuracion: {
+    fontSize: 13,
+    fontWeight: 'bold',
+    color: '#1F2937',
+  },
+  subtextoDuracion: {
+    fontSize: 11,
+    color: '#059669',
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  textoDuracionActiva: {
+    color: '#1D4ED8',
+  },
+  botonGuardar: {
+    backgroundColor: '#2563EB',
+    borderRadius: 10,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  botonDeshabilitado: {
+    opacity: 0.6,
+  },
+  textoGuardar: {
     color: '#FFFFFF',
     fontSize: 15,
     fontWeight: 'bold',
