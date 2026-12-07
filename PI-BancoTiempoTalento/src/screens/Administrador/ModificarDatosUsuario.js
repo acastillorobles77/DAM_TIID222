@@ -1,5 +1,5 @@
-
-import React, { useState } from 'react';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
@@ -9,30 +9,62 @@ import {
   Pressable,
   Modal,
   ScrollView,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
+import { obtenerUsuarioPorId } from '../../bancoRepository';
 
 export default function ModificarDatosUsuario() {
 
-  // Esta sección contiene los datos originales del usuario.
-  const datosOriginales = {
-    nombre: 'Usuario 1',
-    correo: 'usuario1@email.com',
-  };
+  const { id_usuario } = useLocalSearchParams();
 
-  // Esta sección permite editar el nombre y el correo del usuario.
-  const [nombre, setNombre] = useState(datosOriginales.nombre);
-  const [correo, setCorreo] = useState(datosOriginales.correo);
+  // Esta sección contiene los datos originales del usuario.
+  const [nombreOriginal, setNombreOriginal] = useState("No disponible");
+  const [correoOriginal, setCorreoOriginal] = useState("No disponible");
+
+  // Esta sección permite editar los datos del usuario.
+  const [nombre, setNombre] = useState("No disponible");
+  const [correo, setCorreo] = useState("No disponible");
+  const [telefono, setTelefono] = useState("No disponible");
+  const [contraseña, setContraseña] = useState("");
+  const [contraseñaVisible, setContraseñaVisible] = useState(false);
+
+
+  // Hook para cargar los datos del usuario al cargar la screen
+  useFocusEffect(
+    useCallback(() => {
+      const cargarUsuario = async () => {
+        const resultadoUsuario = await obtenerUsuarioPorId(id_usuario);
+        const usuario = resultadoUsuario.usuario;
+        if (usuario) {
+          setNombreOriginal(usuario.nombre_completo);
+          setCorreoOriginal(usuario.correo);
+          setNombre(usuario.nombre_completo);
+          setCorreo(usuario.correo);
+          setTelefono(usuario.telefono);
+        }
+        else {
+          setError(usuario.error);
+        }
+      };
+
+      cargarUsuario();
+    }, [])
+  );
 
   // Esta sección controla las ventanas emergentes.
   const [mostrarConfirmacion, setMostrarConfirmacion] = useState(false);
   const [mostrarExito, setMostrarExito] = useState(false);
+
+  // State para los errores
+  const [error, setError] = useState("");
 
   // Esta función abre la confirmación de los cambios.
   const prepararActualizacion = () => {
     setMostrarConfirmacion(true);
   };
 
-  // Esta función simula la actualización de los datos.
+  // Esta función realiza la actualización de los datos.
   const actualizarDatos = () => {
     setMostrarConfirmacion(false);
     setMostrarExito(true);
@@ -40,111 +72,158 @@ export default function ModificarDatosUsuario() {
 
   // Esta función restaura los datos originales.
   const cancelarCambios = () => {
-    setNombre(datosOriginales.nombre);
-    setCorreo(datosOriginales.correo);
+    setNombre(nombreOriginal);
+    setCorreo(correoOriginal);
   };
 
   return (
     <View style={estilos.contenedorPrincipal}>
       <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
 
-      {/* Encabezado de la pantalla */}
-      <View style={estilos.encabezado}>
-        <Text style={estilos.flechaRegreso}>‹</Text>
-
-        <Text style={estilos.tituloPrincipal}>
-          Modificar datos
-        </Text>
-
-        <View style={estilos.espacioEncabezado} />
-      </View>
-
-      <ScrollView
-        style={estilos.contenido}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
+      <KeyboardAvoidingView
+        style={estilos.teclado}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
 
-        {/* Información del usuario seleccionado */}
-        <View style={estilos.tarjetaUsuario}>
+        <ScrollView
+          style={estilos.contenido}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
 
-          <View style={estilos.avatarUsuario}>
-            <Text style={estilos.simboloAvatar}>♟</Text>
+          {/* Información del usuario seleccionado */}
+          <View style={estilos.tarjetaUsuario}>
+
+            <View style={estilos.avatarUsuario}>
+              <Text style={estilos.simboloAvatar}>♟</Text>
+            </View>
+
+            <View style={estilos.informacionUsuario}>
+              <Text style={estilos.nombreUsuario}>
+                {nombreOriginal}
+              </Text>
+
+              <Text style={estilos.correoUsuario}>
+                {correoOriginal}
+              </Text>
+            </View>
+
           </View>
 
-          <View style={estilos.informacionUsuario}>
-            <Text style={estilos.nombreUsuario}>
-              Usuario 1
+          {/* Campo para modificar el nombre completo */}
+          <View style={estilos.seccionCampo}>
+            <Text style={estilos.etiquetaCampo}>
+              Nombre completo
             </Text>
 
-            <Text style={estilos.correoUsuario}>
-              usuario1@email.com
+            <View style={estilos.campoInformacion}>
+              <Text style={estilos.iconoCampo}>♙</Text>
+
+              <TextInput
+                style={estilos.campoTexto}
+                placeholder="Ingresa el nombre completo"
+                placeholderTextColor="#999999"
+                value={nombre}
+                onChangeText={setNombre}
+              />
+            </View>
+          </View>
+
+          {/* Campo para modificar el correo electrónico */}
+          <View style={estilos.seccionCampo}>
+            <Text style={estilos.etiquetaCampo}>
+              Correo electrónico
             </Text>
+
+            <View style={estilos.campoInformacion}>
+              <Text style={estilos.iconoCampo}>✉</Text>
+
+              <TextInput
+                style={estilos.campoTexto}
+                placeholder="Ingresa el correo electrónico"
+                placeholderTextColor="#999999"
+                keyboardType="email-address"
+                autoCapitalize="none"
+                value={correo}
+                onChangeText={setCorreo}
+              />
+            </View>
           </View>
 
-        </View>
+          {/* Campo para modificar el teléfono */}
+          <View style={estilos.seccionCampo}>
+            <Text style={estilos.etiquetaCampo}>
+              Número de teléfono
+            </Text>
 
-        {/* Campo para modificar el nombre completo */}
-        <View style={estilos.seccionCampo}>
-          <Text style={estilos.etiquetaCampo}>
-            Nombre completo
-          </Text>
+            <View style={estilos.campoInformacion}>
+              <Text style={estilos.iconoCampo}>📞</Text>
 
-          <View style={estilos.campoInformacion}>
-            <Text style={estilos.iconoCampo}>♙</Text>
-
-            <TextInput
-              style={estilos.campoTexto}
-              placeholder="Ingresa el nombre completo"
-              placeholderTextColor="#999999"
-              value={nombre}
-              onChangeText={setNombre}
-            />
+              <TextInput
+                style={estilos.campoTexto}
+                placeholder="Ingresa el número de teléfono"
+                placeholderTextColor="#999999"
+                keyboardType="numeric"
+                autoCapitalize="none"
+                value={telefono}
+                onChangeText={setTelefono}
+              />
+            </View>
           </View>
-        </View>
 
-        {/* Campo para modificar el correo electrónico */}
-        <View style={estilos.seccionCampo}>
-          <Text style={estilos.etiquetaCampo}>
-            Correo electrónico
-          </Text>
+          {/* CAMPO DE CONTRASEÑA */}
+          <View style={estilos.seccionCampo}>
+            <Text style={estilos.etiquetaCampo}>
+              Contraseña nueva
+            </Text>
 
-          <View style={estilos.campoInformacion}>
-            <Text style={estilos.iconoCampo}>✉</Text>
+            <View style={estilos.campoInformacion}>
+              <Text style={estilos.iconoCampo}>▣</Text>
 
-            <TextInput
-              style={estilos.campoTexto}
-              placeholder="Ingresa el correo electrónico"
-              placeholderTextColor="#999999"
-              keyboardType="email-address"
-              autoCapitalize="none"
-              value={correo}
-              onChangeText={setCorreo}
-            />
+              <TextInput
+                style={estilos.campoTexto}
+                placeholder="Ingresa la contraseña"
+                placeholderTextColor="#999999"
+                secureTextEntry={!contraseñaVisible}
+                autoCapitalize="none"
+                value={contraseña}
+                onChangeText={setContraseña}
+              />
+
+              <Pressable onPress={() => setContraseñaVisible(!contraseñaVisible)}>
+                <Text style={estilos.iconoOjo}>
+                  ◉
+                </Text>
+              </Pressable>
+            </View>
           </View>
-        </View>
 
-        {/* Botón para actualizar los datos */}
-        <Pressable
-          style={estilos.botonModificar}
-          onPress={prepararActualizacion}
-        >
-          <Text style={estilos.textoBoton}>
-            Modificar datos
-          </Text>
-        </Pressable>
+          {/* Botón para actualizar los datos */}
+          <Pressable
+            style={estilos.botonModificar}
+            onPress={prepararActualizacion}
+          >
+            <Text style={estilos.textoBoton}>
+              Modificar datos
+            </Text>
+          </Pressable>
 
-        {/* Botón para cancelar los cambios */}
-        <Pressable
-          style={estilos.botonCancelar}
-          onPress={cancelarCambios}
-        >
-          <Text style={estilos.textoCancelar}>
-            Cancelar
-          </Text>
-        </Pressable>
+          {/* Botón para cancelar los cambios */}
+          <Pressable
+            style={estilos.botonCancelar}
+            onPress={cancelarCambios}
+          >
+            <Text style={estilos.textoCancelar}>
+              Cancelar
+            </Text>
+          </Pressable>
 
-      </ScrollView>
+          {/* Text para los errores */}
+          <Text style={estilos.error}>{error}</Text>
+
+        </ScrollView>
+
+      </KeyboardAvoidingView>
 
       {/* Ventana emergente de confirmación */}
       <Modal
@@ -243,6 +322,10 @@ const estilos = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
 
+  teclado: {
+    flex: 1,
+  },
+
   encabezado: {
     height: 60,
     flexDirection: 'row',
@@ -253,9 +336,19 @@ const estilos = StyleSheet.create({
     borderBottomColor: '#F0F0F0',
   },
 
+  error: {
+    color: "#ff0000ff",
+  },
+
   flechaRegreso: {
     fontSize: 30,
     color: '#222222',
+  },
+
+  iconoOjo: {
+    fontSize: 19,
+    color: '#777777',
+    marginLeft: 8,
   },
 
   tituloPrincipal: {

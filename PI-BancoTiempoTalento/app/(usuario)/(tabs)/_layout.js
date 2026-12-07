@@ -10,7 +10,7 @@ export default function TabsLayoutUsuario() {
                 name="inicio"
                 options={{
                     title: "Inicio",
-                    href: { pathname: "/(usuario)/(tabs)/inicio", params: { id, nombre } },
+                    href: { pathname: "/(usuario)/(tabs)/inicio", params: { id } },
                     tabBarIcon: ({ color, size }) => (<Ionicons name="home-outline" color={"blue"} size={20} />),
                     headerShown: false
                 }}
@@ -19,7 +19,7 @@ export default function TabsLayoutUsuario() {
                 name="categorias"
                 options={{
                     title: "Categorías",
-                    href: { pathname: "/(usuario)/(tabs)/categorias", params: { id, nombre } },
+                    href: { pathname: "/(usuario)/(tabs)/categorias", params: { id } },
                     tabBarIcon: ({ color, size }) => (<Ionicons name="apps-outline" color={"blue"} size={20} />),
                     headerShown: true
                 }}
@@ -28,7 +28,7 @@ export default function TabsLayoutUsuario() {
                 name="historial"
                 options={{
                     title: "Historial",
-                    href: { pathname: "/(usuario)/(tabs)/historial", params: { id, nombre } },
+                    href: { pathname: "/(usuario)/(tabs)/historial", params: { id } },
                     tabBarIcon: ({ color, size }) => (<Ionicons name="time-outline" color={"blue"} size={20} />),
                     headerShown: true
                 }}
@@ -37,7 +37,7 @@ export default function TabsLayoutUsuario() {
                 name="perfil"
                 options={{
                     title: "Perfil del usuario",
-                    href: { pathname: "/(usuario)/(tabs)/perfil", params: { id, nombre } },
+                    href: { pathname: "/(usuario)/(tabs)/perfil", params: { id } },
                     tabBarIcon: ({ color, size }) => (<Ionicons name="person-outline" color={"blue"} size={20} />),
                     headerShown: true
                 }}
