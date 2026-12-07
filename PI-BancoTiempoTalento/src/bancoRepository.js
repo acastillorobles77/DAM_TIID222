@@ -118,20 +118,1020 @@ export const obtenerRolDeUsuario = async (id_usuario) => {
 // Operaciones de categorías
 
 export const obtenerCategorias = async () => {
-    const bd = await conectarBD();
-    const statement = await bd.prepareAsync("select * from categorias");
-    let resultado = { categorias: null, error: "" };
+    let resultado = { categorias: [], error: "" };
+    let statement = null;
     try {
+        const bd = await conectarBD();
+        statement = await bd.prepareAsync(
+            "select id_categoria, nombre, descripcion from categorias order by id_categoria asc"
+        );
         const result = await statement.executeAsync();
         resultado.categorias = await result.getAllAsync();
+    } catch (err) {
+        resultado.error = err.message;
+    } finally {
+        if (statement) {
+            try {
+                await statement.finalizeAsync();
+            } catch { }
+        }
+    }
+    return resultado;
+};
+
+// Obtiene o crea la categoría por nombre para cumplir con la FK id_categoria
+const obtenerOCrearCategoriaId = async (bd, nombreCategoria) => {
+    const limpia = (nombreCategoria || "General").trim();
+    let stmtBuscar = await bd.prepareAsync("select id_categoria from categorias where nombre = $nombre");
+    try {
+        const resBuscar = await stmtBuscar.executeAsync({ $nombre: limpia });
+        const fila = await resBuscar.getFirstAsync();
+        if (fila && fila.id_categoria) {
+            return fila.id_categoria;
+        }
+    } finally {
+        try { await stmtBuscar.finalizeAsync(); } catch { }
+    }
+
+    let stmtInsert = await bd.prepareAsync(
+        "insert into categorias (nombre, descripcion) values ($nombre, $descripcion)"
+    );
+    try {
+        await stmtInsert.executeAsync({
+            $nombre: limpia,
+            $descripcion: `Categoría ${limpia}`,
+        });
+    } finally {
+        try { await stmtInsert.finalizeAsync(); } catch { }
+    }
+
+    let stmtRebuscar = await bd.prepareAsync("select id_categoria from categorias where nombre = $nombre");
+    try {
+        const resRebuscar = await stmtRebuscar.executeAsync({ $nombre: limpia });
+        const fila = await resRebuscar.getFirstAsync();
+        return fila?.id_categoria ?? 1;
+    } finally {
+        try { await stmtRebuscar.finalizeAsync(); } catch { }
+    }
+};
+
+const convertirDuracionACreditos = (duracion) => {
+    if (!duracion) return 1;
+    const match = String(duracion).match(/(\d+(\.\d+)?)/);
+    const num = match ? Number(match[1]) : 1;
+    return num > 0 ? num : 1;
+};
+
+export const registrarServicio = async (id_usuario, nombre, descripcion, categoria, duracion) => {
+    let resultado = { ok: false, error: "" };
+    let statement = null;
+    try {
+        const bd = await conectarBD();
+        const idCategoria = await obtenerOCrearCategoriaId(bd, categoria);
+        const creditosHora = convertirDuracionACreditos(duracion);
+
+        statement = await bd.prepareAsync(
+            `insert into servicios (nombre, descripcion, costo_creditos_hora, id_anunciante, id_categoria)
+             values ($nombre, $descripcion, $costo_creditos_hora, $id_anunciante, $id_categoria)`
+        );
+        const result = await statement.executeAsync({
+            $nombre: nombre,
+            $descripcion: descripcion,
+            $costo_creditos_hora: creditosHora,
+            $id_anunciante: Number(id_usuario),
+            $id_categoria: Number(idCategoria),
+        });
+        resultado.ok = result.changes === 1;
+        if (!resultado.ok) {
+            resultado.error = "No se pudo registrar el servicio.";
+        }
     }
     catch (err) {
         resultado.error = err.message;
     }
     finally {
-        try {
-            await statement.finalizeAsync();
-        } catch { }
+        if (statement) {
+            try {
+                await statement.finalizeAsync();
+            } catch { }
+        }
     }
     return resultado;
+};
+
+export const actualizarServicio = async (id_servicio, nombre, descripcion, categoria, duracion) => {
+    let resultado = { ok: false, error: "" };
+    let statement = null;
+    try {
+        const bd = await conectarBD();
+        const idCategoria = await obtenerOCrearCategoriaId(bd, categoria);
+        const creditosHora = convertirDuracionACreditos(duracion);
+
+        statement = await bd.prepareAsync(
+            `update servicios
+             set nombre = $nombre,
+                 descripcion = $descripcion,
+                 costo_creditos_hora = $costo_creditos_hora,
+                 id_categoria = $id_categoria
+             where id_servicio = $id_servicio`
+        );
+        const result = await statement.executeAsync({
+            $id_servicio: Number(id_servicio),
+            $nombre: nombre,
+            $descripcion: descripcion,
+            $costo_creditos_hora: creditosHora,
+            $id_categoria: Number(idCategoria),
+        });
+        resultado.ok = result.changes > 0;
+        if (!resultado.ok) {
+            resultado.error = "No se encontró el servicio para actualizar.";
+        }
+    }
+    catch (err) {
+        resultado.error = err.message;
+    }
+    finally {
+        if (statement) {
+            try {
+                await statement.finalizeAsync();
+            } catch { }
+        }
+    }
+    return resultado;
+};
+
+export const eliminarServicioPorId = async (id_servicio) => {
+    let resultado = { ok: false, error: "" };
+    let statement = null;
+    try {
+        const bd = await conectarBD();
+        statement = await bd.prepareAsync(
+            "update servicios set estado = 'Eliminado' where id_servicio = $id_servicio"
+        );
+        const result = await statement.executeAsync({ $id_servicio: Number(id_servicio) });
+        resultado.ok = result.changes > 0;
+        if (!resultado.ok) {
+            resultado.error = "No se encontró el servicio para eliminar.";
+        }
+    }
+    catch (err) {
+        resultado.error = err.message;
+    }
+    finally {
+        if (statement) {
+            try {
+                await statement.finalizeAsync();
+            } catch { }
+        }
+    }
+    return resultado;
+};
+
+
+
+export const solicitarServicio = async (
+    id_servicio,
+    id_solicitante,
+    mensaje = 'Solicitud desde la app',
+    datosServicio = null
+) => {
+    let resultado = { ok: false, error: "" };
+    let statement = null;
+    try {
+        const bd = await conectarBD();
+        const idSolNum = Number(id_solicitante);
+
+        if (!idSolNum || Number.isNaN(idSolNum)) {
+            resultado.error = "No se identificó al usuario solicitante.";
+            return resultado;
+        }
+
+        let idServFinal = null;
+        const tituloSolicitado = datosServicio?.titulo
+            ? String(datosServicio.titulo).trim()
+            : "";
+
+        // 1. Si tenemos título del servicio contratado, buscamos por nombre exacto en `servicios`
+        if (tituloSolicitado) {
+            const stmtBuscarNombre = await bd.prepareAsync(
+                "select id_servicio from servicios where lower(trim(nombre)) = lower(trim($nombre)) limit 1"
+            );
+            try {
+                const resBusq = await stmtBuscarNombre.executeAsync({
+                    $nombre: tituloSolicitado,
+                });
+                const filaServ = await resBusq.getFirstAsync();
+                if (filaServ?.id_servicio) {
+                    idServFinal = Number(filaServ.id_servicio);
+                }
+            } finally {
+                try { await stmtBuscarNombre.finalizeAsync(); } catch { }
+            }
+
+            // 2. Si no existe con ese nombre, lo creamos con los datos exactos del servicio contratado
+            if (!idServFinal) {
+                const idCat = await resolverIdCategoria(bd, datosServicio.categoria);
+
+                let idAnuncianteCatalogo = idSolNum;
+                const stmtOtroUser = await bd.prepareAsync(
+                    "select id_usuario from usuarios where id_usuario != $id_sol limit 1"
+                );
+                try {
+                    const resOtro = await stmtOtroUser.executeAsync({ $id_sol: idSolNum });
+                    const filaOtro = await resOtro.getFirstAsync();
+                    if (filaOtro?.id_usuario) {
+                        idAnuncianteCatalogo = Number(filaOtro.id_usuario);
+                    }
+                } finally {
+                    try { await stmtOtroUser.finalizeAsync(); } catch { }
+                }
+
+                const costoNum =
+                    parseFloat(
+                        String(datosServicio.costo ?? datosServicio.costo_creditos_hora ?? '1').replace(
+                            /[^0-9.]/g,
+                            ''
+                        )
+                    ) || 1;
+
+                const stmtInsertServ = await bd.prepareAsync(
+                    `insert into servicios (nombre, descripcion, costo_creditos_hora, estado, id_anunciante, id_categoria)
+                     values ($nombre, $descripcion, $costo, 'Aprobado', $id_anunciante, $id_categoria)`
+                );
+                try {
+                    const resServ = await stmtInsertServ.executeAsync({
+                        $nombre: tituloSolicitado,
+                        $descripcion: String(
+                            datosServicio.descripcion || 'Servicio disponible para aprender.'
+                        ),
+                        $costo: costoNum,
+                        $id_anunciante: idAnuncianteCatalogo,
+                        $id_categoria: Number(idCat),
+                    });
+                    idServFinal = Number(resServ.lastInsertRowId);
+                } finally {
+                    try { await stmtInsertServ.finalizeAsync(); } catch { }
+                }
+            }
+        } else {
+            // Si no se pasó `datosServicio.titulo`, usamos el `id_servicio` numérico si existe
+            const idNum = Number(id_servicio);
+            if (idNum && !Number.isNaN(idNum)) {
+                const stmtCheck = await bd.prepareAsync(
+                    "select id_servicio from servicios where id_servicio = $id limit 1"
+                );
+                try {
+                    const resCheck = await stmtCheck.executeAsync({ $id: idNum });
+                    const fila = await resCheck.getFirstAsync();
+                    if (fila?.id_servicio) {
+                        idServFinal = Number(fila.id_servicio);
+                    }
+                } finally {
+                    try { await stmtCheck.finalizeAsync(); } catch { }
+                }
+            }
+        }
+
+        if (!idServFinal) {
+            resultado.error = "No se pudo asociar el servicio en la base de datos.";
+            return resultado;
+        }
+
+        statement = await bd.prepareAsync(
+            `insert into solicitudes (mensaje, estado, id_servicio, id_solicitante)
+             values ($mensaje, 'Pendiente', $id_servicio, $id_solicitante)`
+        );
+        const result = await statement.executeAsync({
+            $mensaje: mensaje,
+            $id_servicio: idServFinal,
+            $id_solicitante: idSolNum,
+        });
+
+        resultado.ok = result.changes === 1;
+        if (!resultado.ok) {
+            resultado.error = "No se pudo registrar la solicitud.";
+        }
+    } catch (err) {
+        resultado.error = err.message;
+    } finally {
+        if (statement) {
+            try {
+                await statement.finalizeAsync();
+            } catch { }
+        }
+    }
+    return resultado;
+};
+
+export const insertarServiciosConCategoriasExistentes = async (idAnunciante = 1) => {
+    let resultado = { insertados: 0, omitidos: 0, errores: [] };
+    try {
+        const bd = await conectarBD();
+
+        const serviciosSemilla = [
+            {
+                nombre: 'Fútbol Soccer',
+                descripcion: 'Aprende diferentes alineaciones y tácticas para mejorar tu desempeño en la cancha.',
+                costo_creditos_hora: 1.0,
+                categoria: 'Deportes',
+            },
+            {
+                nombre: 'Yoga y Estiramiento',
+                descripcion: 'Ejercicios de relajación, flexibilidad y respiración consciente.',
+                costo_creditos_hora: 1.0,
+                categoria: 'Deportes',
+            },
+            {
+                nombre: 'Inglés B2',
+                descripcion: 'Práctica de gramática avanzada, vocabulario y fluidez conversacional.',
+                costo_creditos_hora: 1.0,
+                categoria: 'Idiomas',
+            },
+            {
+                nombre: 'Francés Básico',
+                descripcion: 'Introducción al idioma francés, saludos y expresiones cotidianas.',
+                costo_creditos_hora: 1.0,
+                categoria: 'Idiomas',
+            },
+            {
+                nombre: 'React Native',
+                descripcion: 'Maquetación de interfaces móviles limpias y responsivas con StyleSheet.',
+                costo_creditos_hora: 1.0,
+                categoria: 'Tecnología',
+            },
+            {
+                nombre: 'Bases de Datos SQL',
+                descripcion: 'Consultas multitabla, joins y administración en bases de datos.',
+                costo_creditos_hora: 1.0,
+                categoria: 'Tecnología',
+            },
+            {
+                nombre: 'Finanzas Personales',
+                descripcion: 'Estrategias de ahorro, control de gastos y presupuestos inteligentes.',
+                costo_creditos_hora: 1.0,
+                categoria: 'Desarrollo Profesional',
+            },
+            {
+                nombre: 'Oratoria y Liderazgo',
+                descripcion: 'Técnicas para hablar en público con seguridad y persuasión.',
+                costo_creditos_hora: 1.0,
+                categoria: 'Desarrollo Profesional',
+            },
+        ];
+
+        const stmtCat = await bd.prepareAsync(
+            "select id_categoria from categorias where lower(trim(nombre)) = lower(trim($nombre)) limit 1"
+        );
+        const stmtExisteServ = await bd.prepareAsync(
+            "select id_servicio from servicios where lower(trim(nombre)) = lower(trim($nombre)) and id_anunciante = $id_anunciante and estado != 'Eliminado' limit 1"
+        );
+        const stmtInsertServ = await bd.prepareAsync(
+            `insert into servicios (nombre, descripcion, costo_creditos_hora, estado, id_anunciante, id_categoria)
+             values ($nombre, $descripcion, $costo_creditos_hora, 'Aprobado', $id_anunciante, $id_categoria)`
+        );
+
+        try {
+            for (const item of serviciosSemilla) {
+                const resCat = await stmtCat.executeAsync({ $nombre: item.categoria });
+                const filaCat = await resCat.getFirstAsync();
+
+                if (!filaCat?.id_categoria) {
+                    resultado.errores.push(`Categoría no encontrada en BD: "${item.categoria}"`);
+                    continue;
+                }
+
+                const resExiste = await stmtExisteServ.executeAsync({
+                    $nombre: item.nombre,
+                    $id_anunciante: Number(idAnunciante),
+                });
+                const filaExiste = await resExiste.getFirstAsync();
+
+                if (filaExiste) {
+                    resultado.omitidos += 1;
+                    continue;
+                }
+
+                const resInsert = await stmtInsertServ.executeAsync({
+                    $nombre: item.nombre,
+                    $descripcion: item.descripcion,
+                    $costo_creditos_hora: Number(item.costo_creditos_hora),
+                    $id_anunciante: Number(idAnunciante),
+                    $id_categoria: Number(filaCat.id_categoria),
+                });
+
+                if (resInsert.changes > 0) {
+                    resultado.insertados += 1;
+                }
+            }
+        } finally {
+            try { await stmtCat.finalizeAsync(); } catch { }
+            try { await stmtExisteServ.finalizeAsync(); } catch { }
+            try { await stmtInsertServ.finalizeAsync(); } catch { }
+        }
+    } catch (err) {
+        resultado.errores.push(err.message);
+    }
+    return resultado;
+};
+
+export const cancelarSolicitud = async (id_solicitud) => {
+    let resultado = { ok: false, error: "" };
+    let statement = null;
+    try {
+        const bd = await conectarBD();
+        const idNum = Number(id_solicitud);
+        if (!idNum || Number.isNaN(idNum)) {
+            resultado.error = "ID de solicitud no válido.";
+            return resultado;
+        }
+
+        statement = await bd.prepareAsync(
+            "update solicitudes set estado = 'Cancelada' where id_solicitud = $id"
+        );
+        const res = await statement.executeAsync({ $id: idNum });
+        resultado.ok = res.changes > 0;
+        if (!resultado.ok) {
+            resultado.error = "No se pudo cancelar la solicitud.";
+        }
+    } catch (err) {
+        resultado.error = err.message;
+    } finally {
+        if (statement) {
+            try { await statement.finalizeAsync(); } catch { }
+        }
+    }
+    return resultado;
+};
+
+export const actualizarDatosUsuario = async (
+    id_usuario,
+    { nombre_completo, correo, telefono, contraseña = "" }
+) => {
+    let resultado = { ok: false, error: "" };
+    let statement = null;
+    try {
+        const bd = await conectarBD();
+        const idNum = Number(id_usuario);
+        if (!idNum || Number.isNaN(idNum)) {
+            resultado.error = "ID de usuario no válido.";
+            return resultado;
+        }
+
+        const nombreLimpio = String(nombre_completo ?? "").trim();
+        const correoLimpio = String(correo ?? "").trim();
+        const telefonoLimpio = String(telefono ?? "").trim();
+        const passLimpia = String(contraseña ?? "");
+
+        if (!nombreLimpio || !correoLimpio) {
+            resultado.error = "El nombre completo y el correo electrónico son obligatorios.";
+            return resultado;
+        }
+
+        if (passLimpia.length > 0) {
+            statement = await bd.prepareAsync(
+                `update usuarios
+                 set nombre_completo = $nombre,
+                     correo = $correo,
+                     telefono = $telefono,
+                     contraseña = $pass
+                 where id_usuario = $id`
+            );
+            const res = await statement.executeAsync({
+                $nombre: nombreLimpio,
+                $correo: correoLimpio,
+                $telefono: telefonoLimpio,
+                $pass: passLimpia,
+                $id: idNum,
+            });
+            resultado.ok = res.changes >= 0;
+        } else {
+            statement = await bd.prepareAsync(
+                `update usuarios
+                 set nombre_completo = $nombre,
+                     correo = $correo,
+                     telefono = $telefono
+                 where id_usuario = $id`
+            );
+            const res = await statement.executeAsync({
+                $nombre: nombreLimpio,
+                $correo: correoLimpio,
+                $telefono: telefonoLimpio,
+                $id: idNum,
+            });
+            resultado.ok = res.changes >= 0;
+        }
+
+        if (!resultado.ok) {
+            resultado.error = "No se pudieron actualizar los datos del usuario.";
+        }
+    } catch (err) {
+        resultado.error = err.message;
+    } finally {
+        if (statement) {
+            try { await statement.finalizeAsync(); } catch { }
+        }
+    }
+    return resultado;
+};
+
+const asegurarTablaFavoritos = async (bd) => {
+    const stmtInfo = await bd.prepareAsync("pragma table_info(favoritos)");
+    let columnas = [];
+    try {
+        const resInfo = await stmtInfo.executeAsync();
+        columnas = await resInfo.getAllAsync();
+    } catch {
+        columnas = [];
+    } finally {
+        try { await stmtInfo.finalizeAsync(); } catch { }
+    }
+
+    const tieneIdFavorito = columnas.some((col) => col.name === "id_favorito");
+    if (columnas.length > 0 && !tieneIdFavorito) {
+        await bd.execAsync("drop table if exists favoritos");
+    }
+
+    await bd.execAsync(`
+        create table if not exists favoritos (
+            id_favorito integer primary key autoincrement,
+            id_usuario integer not null,
+            id_servicio_ref text not null,
+            titulo text not null,
+            categoria text not null,
+            autor text not null,
+            duracion text not null,
+            descripcion text,
+            costo text not null,
+            badge text,
+            unique(id_usuario, id_servicio_ref)
+        );
+    `);
+};
+
+export const obtenerFavoritosUsuario = async (id_usuario = null) => {
+    let resultado = { favoritos: [], error: "" };
+    let statement = null;
+    try {
+        const bd = await conectarBD();
+        await asegurarTablaFavoritos(bd);
+
+        const idNum =
+            id_usuario && !Number.isNaN(Number(id_usuario))
+                ? Number(id_usuario)
+                : null;
+
+        if (idNum) {
+            statement = await bd.prepareAsync(
+                "select * from favoritos where id_usuario = $id order by id_favorito desc"
+            );
+            const res = await statement.executeAsync({ $id: idNum });
+            resultado.favoritos = await res.getAllAsync();
+        } else {
+            statement = await bd.prepareAsync(
+                "select * from favoritos order by id_favorito desc"
+            );
+            const res = await statement.executeAsync();
+            resultado.favoritos = await res.getAllAsync();
+        }
+    } catch (err) {
+        resultado.error = err.message;
+    } finally {
+        if (statement) {
+            try { await statement.finalizeAsync(); } catch { }
+        }
+    }
+    return resultado;
+};
+
+export const alternarFavoritoServicio = async (id_usuario, servicio) => {
+    let resultado = { ok: false, esFavorito: false, error: "" };
+    try {
+        const bd = await conectarBD();
+        await asegurarTablaFavoritos(bd);
+
+        const idUserNum = Number(id_usuario) || 1;
+        const refId = String(servicio?.id ?? servicio?.idServicio ?? servicio?.titulo ?? "");
+        if (!refId) {
+            resultado.error = "Servicio no válido para favoritos.";
+            return resultado;
+        }
+
+        const stmtCheck = await bd.prepareAsync(
+            "select id_favorito from favoritos where id_usuario = $id_u and id_servicio_ref = $ref limit 1"
+        );
+        let existe = null;
+        try {
+            const resCheck = await stmtCheck.executeAsync({
+                $id_u: idUserNum,
+                $ref: refId,
+            });
+            existe = await resCheck.getFirstAsync();
+        } finally {
+            try { await stmtCheck.finalizeAsync(); } catch { }
+        }
+
+        if (existe?.id_favorito) {
+            const stmtDel = await bd.prepareAsync(
+                "delete from favoritos where id_favorito = $id_fav"
+            );
+            try {
+                await stmtDel.executeAsync({ $id_fav: Number(existe.id_favorito) });
+            } finally {
+                try { await stmtDel.finalizeAsync(); } catch { }
+            }
+            resultado.ok = true;
+            resultado.esFavorito = false;
+            return resultado;
+        }
+
+        const stmtIns = await bd.prepareAsync(
+            `insert into favoritos
+             (id_usuario, id_servicio_ref, titulo, categoria, autor, duracion, descripcion, costo, badge)
+             values ($id_u, $ref, $titulo, $cat, $autor, $dur, $desc, $costo, $badge)`
+        );
+        try {
+            await stmtIns.executeAsync({
+                $id_u: idUserNum,
+                $ref: refId,
+                $titulo: String(servicio.titulo || "Servicio"),
+                $cat: String(servicio.categoria || "General"),
+                $autor: String(servicio.autor || "Instructor"),
+                $dur: String(servicio.duracion || "1 Hora"),
+                $desc: String(servicio.descripcion || ""),
+                $costo: String(servicio.costo || "🪙 1 Credito"),
+                $badge: String(servicio.badge || "★"),
+            });
+        } finally {
+            try { await stmtIns.finalizeAsync(); } catch { }
+        }
+
+        resultado.ok = true;
+        resultado.esFavorito = true;
+    } catch (err) {
+        resultado.error = err.message;
+    }
+    return resultado;
+};
+
+const resolverIdCategoria = async (bd, nombreCategoria) => {
+    const limpio = String(nombreCategoria ?? "").trim();
+    if (limpio) {
+        const stmt = await bd.prepareAsync(
+            "select id_categoria from categorias where lower(trim(nombre)) = lower(trim($nombre)) limit 1"
+        );
+        try {
+            const res = await stmt.executeAsync({ $nombre: limpio });
+            const fila = await res.getFirstAsync();
+            if (fila?.id_categoria) return Number(fila.id_categoria);
+        } finally {
+            try { await stmt.finalizeAsync(); } catch { }
+        }
+    }
+
+    const stmtFallback = await bd.prepareAsync(
+        "select id_categoria from categorias order by id_categoria asc limit 1"
+    );
+    try {
+        const resFb = await stmtFallback.executeAsync();
+        const filaFb = await resFb.getFirstAsync();
+        return filaFb?.id_categoria ? Number(filaFb.id_categoria) : 1;
+    } finally {
+        try { await stmtFallback.finalizeAsync(); } catch { }
+    }
+};
+
+export const registrarServicioUsuario = async (
+    nombre,
+    descripcion,
+    costo_creditos_hora,
+    id_anunciante,
+    nombre_categoria
+) => {
+    let resultado = { ok: false, id_servicio: null, error: "" };
+    let statement = null;
+    try {
+        const bd = await conectarBD();
+        const idAnun = Number(id_anunciante) || 1;
+        const costoNum = Number(costo_creditos_hora) || 1;
+        const idCat = await resolverIdCategoria(bd, nombre_categoria);
+
+        statement = await bd.prepareAsync(
+            `insert into servicios (nombre, descripcion, costo_creditos_hora, estado, id_anunciante, id_categoria)
+             values ($nombre, $descripcion, $costo, 'Aprobado', $id_anunciante, $id_categoria)`
+        );
+        const res = await statement.executeAsync({
+            $nombre: String(nombre).trim(),
+            $descripcion: String(descripcion ?? "").trim(),
+            $costo: costoNum,
+            $id_anunciante: idAnun,
+            $id_categoria: idCat,
+        });
+
+        resultado.ok = res.changes === 1;
+        resultado.id_servicio = res.lastInsertRowId ? Number(res.lastInsertRowId) : null;
+        if (!resultado.ok) {
+            resultado.error = "No se pudo registrar el servicio.";
+        }
+    } catch (err) {
+        resultado.error = err.message;
+    } finally {
+        if (statement) {
+            try { await statement.finalizeAsync(); } catch { }
+        }
+    }
+    return resultado;
+};
+
+export const modificarServicioUsuario = async (
+    id_servicio,
+    { nombre, descripcion, costo_creditos_hora, categoria }
+) => {
+    let resultado = { ok: false, error: "" };
+    let statement = null;
+    try {
+        const bd = await conectarBD();
+        const idServ = Number(id_servicio);
+        if (!idServ || Number.isNaN(idServ)) {
+            resultado.error = "ID de servicio no válido.";
+            return resultado;
+        }
+
+        const costoNum = Number(costo_creditos_hora) || 1;
+        const idCat = await resolverIdCategoria(bd, categoria);
+
+        statement = await bd.prepareAsync(
+            `update servicios
+             set nombre = $nombre,
+                 descripcion = $descripcion,
+                 costo_creditos_hora = $costo,
+                 id_categoria = $id_categoria
+             where id_servicio = $id_servicio`
+        );
+        const res = await statement.executeAsync({
+            $nombre: String(nombre).trim(),
+            $descripcion: String(descripcion ?? "").trim(),
+            $costo: costoNum,
+            $id_categoria: idCat,
+            $id_servicio: idServ,
+        });
+
+        resultado.ok = res.changes >= 0;
+        if (!resultado.ok) {
+            resultado.error = "No se pudo modificar el servicio.";
+        }
+    } catch (err) {
+        resultado.error = err.message;
+    } finally {
+        if (statement) {
+            try { await statement.finalizeAsync(); } catch { }
+        }
+    }
+    return resultado;
+};
+
+export const obtenerServicioPorId = async (id_servicio) => {
+    let resultado = { servicio: null, error: "" };
+    let statement = null;
+    try {
+        const bd = await conectarBD();
+        const idNum = Number(id_servicio);
+        if (!idNum || Number.isNaN(idNum)) {
+            resultado.error = "ID de servicio no válido.";
+            return resultado;
+        }
+
+        statement = await bd.prepareAsync(`
+            select
+                s.id_servicio,
+                s.nombre,
+                s.descripcion,
+                s.costo_creditos_hora,
+                s.id_anunciante,
+                s.id_categoria,
+                coalesce(c.nombre, 'Tecnología') as categoria
+            from servicios as s
+            left join categorias as c on s.id_categoria = c.id_categoria
+            where s.id_servicio = $id
+            limit 1
+        `);
+        const res = await statement.executeAsync({ $id: idNum });
+        const fila = await res.getFirstAsync();
+        resultado.servicio = fila || null;
+    } catch (err) {
+        resultado.error = err.message;
+    } finally {
+        if (statement) {
+            try { await statement.finalizeAsync(); } catch { }
+        }
+    }
+    return resultado;
+};
+
+
+export const guardarSesionUsuario = async (id_usuario) => {
+    const idNum = Number(id_usuario);
+    if (!idNum || Number.isNaN(idNum)) return false;
+    let statement = null;
+    try {
+        const bd = await conectarBD();
+        await bd.execAsync(`
+            create table if not exists sesion_activa (
+                id integer primary key check (id = 1),
+                id_usuario integer not null
+            );
+        `);
+        statement = await bd.prepareAsync(
+            "insert or replace into sesion_activa (id, id_usuario) values (1, $id_usuario)"
+        );
+        const res = await statement.executeAsync({ $id_usuario: idNum });
+        return res.changes > 0;
+    } catch {
+        return false;
+    } finally {
+        if (statement) {
+            try { await statement.finalizeAsync(); } catch { }
+        }
+    }
+};
+
+export const obtenerUsuarioActivoId = async () => {
+    let statement = null;
+    try {
+        const bd = await conectarBD();
+        await bd.execAsync(`
+            create table if not exists sesion_activa (
+                id integer primary key check (id = 1),
+                id_usuario integer not null
+            );
+        `);
+        statement = await bd.prepareAsync(
+            "select id_usuario from sesion_activa where id = 1 limit 1"
+        );
+        const res = await statement.executeAsync();
+        const fila = await res.getFirstAsync();
+        return fila?.id_usuario ? Number(fila.id_usuario) : null;
+    } catch {
+        return null;
+    } finally {
+        if (statement) {
+            try { await statement.finalizeAsync(); } catch { }
+        }
+    }
+};
+
+export const cerrarSesionUsuario = async () => {
+    try {
+        const bd = await conectarBD();
+        await bd.execAsync("delete from sesion_activa where id = 1");
+    } catch { }
+};
+
+export const obtenerServicios = async (id_usuario = null, excluir_anunciante = null) => {
+    let resultado = { servicios: [], error: "" };
+    let statement = null;
+    try {
+        const bd = await conectarBD();
+        const baseSelect = `
+            select
+                s.id_servicio,
+                s.nombre,
+                s.descripcion,
+                s.costo_creditos_hora,
+                s.estado,
+                s.fecha_publicacion,
+                s.id_anunciante,
+                s.id_categoria,
+                coalesce(c.nombre, 'General') as categoria,
+                coalesce(u.nombre_completo, 'Usuario #' || s.id_anunciante) as autor,
+                cast(s.costo_creditos_hora as text) || ' hora(s)' as duracion
+            from servicios as s
+            left join categorias as c on s.id_categoria = c.id_categoria
+            left join usuarios as u on s.id_anunciante = u.id_usuario
+            where lower(trim(coalesce(s.estado, 'Aprobado'))) != 'eliminado'
+        `;
+
+        if (id_usuario) {
+            statement = await bd.prepareAsync(
+                `${baseSelect} and s.id_anunciante = $id_anunciante order by s.id_servicio desc`
+            );
+            const result = await statement.executeAsync({ $id_anunciante: Number(id_usuario) });
+            resultado.servicios = await result.getAllAsync();
+        } else if (excluir_anunciante) {
+            statement = await bd.prepareAsync(
+                `${baseSelect} and s.id_anunciante != $excluir_id order by s.id_servicio desc`
+            );
+            const result = await statement.executeAsync({ $excluir_id: Number(excluir_anunciante) });
+            resultado.servicios = await result.getAllAsync();
+        } else {
+            statement = await bd.prepareAsync(`${baseSelect} order by s.id_servicio desc`);
+            const result = await statement.executeAsync();
+            resultado.servicios = await result.getAllAsync();
+        }
+    } catch (err) {
+        resultado.error = err.message;
+    } finally {
+        if (statement) {
+            try { await statement.finalizeAsync(); } catch { }
+        }
+    }
+    return resultado;
+};
+
+export const obtenerServiciosDisponiblesParaSolicitar = async (id_usuario_actual = null) => {
+    let resultado = { servicios: [], error: "" };
+    let statement = null;
+    try {
+        const bd = await conectarBD();
+        const idActual =
+            id_usuario_actual && !Number.isNaN(Number(id_usuario_actual))
+                ? Number(id_usuario_actual)
+                : await obtenerUsuarioActivoId();
+
+        if (!idActual) {
+            resultado.servicios = [];
+            return resultado;
+        }
+
+        statement = await bd.prepareAsync(`
+            select
+                s.id_servicio,
+                s.nombre,
+                s.descripcion,
+                s.costo_creditos_hora,
+                s.estado,
+                s.fecha_publicacion,
+                s.id_anunciante,
+                s.id_categoria,
+                coalesce(c.nombre, 'General') as categoria,
+                coalesce(u.nombre_completo, 'Usuario #' || s.id_anunciante) as autor,
+                cast(s.costo_creditos_hora as text) || ' hora(s)' as duracion
+            from servicios as s
+            left join categorias as c on s.id_categoria = c.id_categoria
+            left join usuarios as u on s.id_anunciante = u.id_usuario
+            where lower(trim(coalesce(s.estado, 'Aprobado'))) != 'eliminado'
+              and s.id_anunciante != $id_actual
+            order by s.id_servicio desc
+        `);
+        const result = await statement.executeAsync({ $id_actual: idActual });
+        resultado.servicios = await result.getAllAsync();
+    } catch (err) {
+        resultado.error = err.message;
+    } finally {
+        if (statement) {
+            try { await statement.finalizeAsync(); } catch { }
+        }
+    }
+    return resultado;
+};
+
+export const obtenerSolicitudesPorUsuario = async (id_solicitante = null) => {
+    let resultado = { solicitudes: [], error: "" };
+    let statement = null;
+    try {
+        const bd = await conectarBD();
+        const idFinal =
+            id_solicitante && !Number.isNaN(Number(id_solicitante))
+                ? Number(id_solicitante)
+                : await obtenerUsuarioActivoId();
+
+        if (!idFinal) {
+            resultado.solicitudes = [];
+            return resultado;
+        }
+
+        statement = await bd.prepareAsync(`
+            select
+                sol.id_solicitud as id,
+                sol.fecha_solicitud,
+                sol.mensaje,
+                sol.estado,
+                sol.id_servicio,
+                sol.id_solicitante,
+                s.nombre,
+                s.descripcion,
+                cast(s.costo_creditos_hora as text) || ' hora(s)' as duracion,
+                s.costo_creditos_hora,
+                coalesce(c.nombre, 'General') as categoria,
+                coalesce(u.nombre_completo, 'Usuario #' || s.id_anunciante) as prestador
+            from solicitudes as sol
+            inner join servicios as s on sol.id_servicio = s.id_servicio
+            left join categorias as c on s.id_categoria = c.id_categoria
+            left join usuarios as u on s.id_anunciante = u.id_usuario
+            where sol.id_solicitante = $id_solicitante
+            order by sol.id_solicitud desc
+        `);
+        const result = await statement.executeAsync({ $id_solicitante: idFinal });
+        resultado.solicitudes = await result.getAllAsync();
+    } catch (err) {
+        resultado.error = err.message;
+    } finally {
+        if (statement) {
+            try { await statement.finalizeAsync(); } catch { }
+        }
+    }
+    return resultado;
+};
+
+export const obtenerServiciosCatalogo = async (id_usuario_actual = null) => {
+    return obtenerServiciosDisponiblesParaSolicitar(id_usuario_actual);
 };

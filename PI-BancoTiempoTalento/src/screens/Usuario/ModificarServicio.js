@@ -1,5 +1,4 @@
-
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -8,598 +7,344 @@ import {
   StyleSheet,
   StatusBar,
   Pressable,
-  Modal,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import {
+  obtenerCategorias,
+  obtenerServicioPorId,
+  modificarServicioUsuario,
+} from '../../bancoRepository';
+
+const categoriasBase = [
+  'Salud',
+  'Hogar',
+  'Idiomas',
+  'Tecnología',
+  'Deportes',
+  'Desarrollo Profesional',
+];
+
+const parsearServicioParam = (raw) => {
+  if (!raw) return null;
+  if (typeof raw === 'object') return raw;
+  try {
+    const parsed = JSON.parse(String(raw));
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+};
 
 export default function ModificarServicio() {
+  const params = useLocalSearchParams();
+  const objServicio = parsearServicioParam(params.servicio);
 
-  // Esta sección almacena los datos originales del servicio.
-  const datosOriginales = {
-    nombre: 'Entrenamiento Funcional',
-    descripcion:
-      'Aprende diferentes ejercicios y técnicas del entrenamiento funcional para mejorar tu condición física, fuerza y movilidad.',
-    categoria: 'Deportes',
-    duracion: '1 hora',
-  };
+  const idServicio =
+    params.idServicio ??
+    params.id ??
+    params.id_servicio ??
+    objServicio?.id_servicio ??
+    objServicio?.id ??
+    null;
 
-  // Esta sección controla la información editable del servicio.
-  const [nombre, setNombre] = useState(datosOriginales.nombre);
-  const [descripcion, setDescripcion] = useState(datosOriginales.descripcion);
-  const [categoria, setCategoria] = useState(datosOriginales.categoria);
-  const [duracion, setDuracion] = useState(datosOriginales.duracion);
+  const nombreInicialParam =
+    params.nombre ??
+    params.nombre_servicio ??
+    params.titulo ??
+    objServicio?.nombre ??
+    objServicio?.titulo ??
+    '';
 
-  // Esta sección controla los selectores.
-  const [mostrarCategorias, setMostrarCategorias] = useState(false);
-  const [mostrarDuraciones, setMostrarDuraciones] = useState(false);
+  const descripcionInicialParam =
+    params.descripcion ?? objServicio?.descripcion ?? '';
 
-  // Esta sección controla las ventanas emergentes.
-  const [mostrarConfirmacion, setMostrarConfirmacion] = useState(false);
-  const [mostrarExito, setMostrarExito] = useState(false);
+  const categoriaInicialParam =
+    params.categoria ??
+    params.nombre_categoria ??
+    objServicio?.categoria ??
+    'Tecnología';
 
-  // Opciones disponibles para los selectores.
-  const categorias = [
-    'Deportes',
-    'Idiomas',
-    'Tecnología',
-    'Hogar',
-    'Salud',
-    'Desarrollo Profesional',
-  ];
+  const costoInicialParam =
+    params.costo_creditos_hora ??
+    params.creditos ??
+    objServicio?.costo_creditos_hora ??
+    (params.costo
+      ? String(params.costo).replace(/[^0-9.]/g, '')
+      : objServicio?.costo
+      ? String(objServicio.costo).replace(/[^0-9.]/g, '')
+      : '1');
 
-  const duraciones = [
-    '30 minutos',
-    '1 hora',
-    '2 horas',
-    '3 horas',
-  ];
+  const [nombre, setNombre] = useState(String(nombreInicialParam || ''));
+  const [descripcion, setDescripcion] = useState(String(descripcionInicialParam || ''));
+  const [creditosHora, setCreditosHora] = useState(String(costoInicialParam || '1'));
+  const [categoriaSeleccionada, setCategoriaSeleccionada] = useState(
+    String(categoriaInicialParam || 'Tecnología')
+  );
+  const [categoriasOpciones, setCategoriasOpciones] = useState(categoriasBase);
+  const [guardando, setGuardando] = useState(false);
 
-  // Esta función permite seleccionar una categoría.
-  const seleccionarCategoria = (opcion) => {
-    setCategoria(opcion);
-    setMostrarCategorias(false);
-  };
+  useEffect(() => {
+    if (nombreInicialParam) {
+      setNombre(String(nombreInicialParam));
+    }
+    if (descripcionInicialParam) {
+      setDescripcion(String(descripcionInicialParam));
+    }
+    if (categoriaInicialParam) {
+      setCategoriaSeleccionada(String(categoriaInicialParam));
+    }
+    if (costoInicialParam) {
+      setCreditosHora(String(costoInicialParam));
+    }
+  }, [
+    nombreInicialParam,
+    descripcionInicialParam,
+    categoriaInicialParam,
+    costoInicialParam,
+  ]);
 
-  // Esta función permite seleccionar una duración.
-  const seleccionarDuracion = (opcion) => {
-    setDuracion(opcion);
-    setMostrarDuraciones(false);
-  };
+  useFocusEffect(
+    useCallback(() => {
+      let activo = true;
 
-  // Esta función prepara la confirmación de los cambios.
-  const prepararActualizacion = () => {
-    setMostrarCategorias(false);
-    setMostrarDuraciones(false);
-    setMostrarConfirmacion(true);
-  };
+      const cargarDatos = async () => {
+        const [{ categorias }, resServ] = await Promise.all([
+          obtenerCategorias(),
+          idServicio ? obtenerServicioPorId(idServicio) : Promise.resolve({ servicio: null }),
+        ]);
 
-  // Esta función simula la actualización del servicio.
-  const actualizarServicio = () => {
-    setMostrarConfirmacion(false);
-    setMostrarExito(true);
-  };
+        if (!activo) return;
 
-  // Esta función restaura los datos originales del servicio.
-  const cancelarCambios = () => {
-    setNombre(datosOriginales.nombre);
-    setDescripcion(datosOriginales.descripcion);
-    setCategoria(datosOriginales.categoria);
-    setDuracion(datosOriginales.duracion);
-    setMostrarCategorias(false);
-    setMostrarDuraciones(false);
+        const servBD = resServ?.servicio;
+        if (servBD) {
+          if (servBD.nombre) {
+            setNombre(String(servBD.nombre));
+          }
+          if (servBD.descripcion !== undefined && servBD.descripcion !== null) {
+            setDescripcion(String(servBD.descripcion));
+          }
+          if (servBD.costo_creditos_hora !== undefined && servBD.costo_creditos_hora !== null) {
+            setCreditosHora(String(servBD.costo_creditos_hora));
+          }
+          if (servBD.categoria) {
+            setCategoriaSeleccionada(String(servBD.categoria));
+          }
+        }
+
+        const mapa = new Map();
+        categoriasBase.forEach((n) => mapa.set(n.trim().toLowerCase(), n));
+
+        const catExtra = servBD?.categoria || categoriaInicialParam;
+        if (catExtra) {
+          const limpioExtra = String(catExtra).trim();
+          if (limpioExtra && !mapa.has(limpioExtra.toLowerCase())) {
+            mapa.set(limpioExtra.toLowerCase(), limpioExtra);
+          }
+        }
+
+        if (Array.isArray(categorias)) {
+          categorias.forEach((c) => {
+            const limpio = (c?.nombre || '').trim();
+            if (limpio && !mapa.has(limpio.toLowerCase())) {
+              mapa.set(limpio.toLowerCase(), limpio);
+            }
+          });
+        }
+
+        setCategoriasOpciones(Array.from(mapa.values()));
+      };
+
+      cargarDatos();
+      return () => {
+        activo = false;
+      };
+    }, [idServicio, categoriaInicialParam])
+  );
+
+  const handleGuardarCambios = async () => {
+    if (guardando) return;
+
+    if (!nombre.trim()) {
+      Alert.alert('Campo obligatorio', 'El nombre del servicio no puede ir vacío.');
+      return;
+    }
+
+    const costoNum = parseFloat(String(creditosHora || '1').replace(/[^0-9.]/g, ''));
+    if (!costoNum || Number.isNaN(costoNum) || costoNum <= 0) {
+      Alert.alert('Dato inválido', 'Ingresa una cantidad válida de créditos por hora.');
+      return;
+    }
+
+    setGuardando(true);
+    const res = await modificarServicioUsuario(idServicio, {
+      nombre: nombre.trim(),
+      descripcion: descripcion.trim(),
+      costo_creditos_hora: costoNum,
+      categoria: categoriaSeleccionada,
+    });
+    setGuardando(false);
+
+    if (!res.ok) {
+      Alert.alert('Error', res.error || 'No se pudieron actualizar los datos del servicio.');
+      return;
+    }
+
+    Alert.alert('Cambios guardados', 'Tu servicio se actualizó correctamente.', [
+      {
+        text: 'Aceptar',
+        onPress: () => router.back(),
+      },
+    ]);
   };
 
   return (
-    <View style={estilos.contenedorPrincipal}>
+    <KeyboardAvoidingView
+      style={estilos.contenedor}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    >
       <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
-
-      {/* Encabezado de la pantalla */}
-      <View style={estilos.encabezado}>
-        <Text style={estilos.flechaRegreso}>‹</Text>
-
-        <Text style={estilos.tituloPrincipal}>
-          Modificar servicio
-        </Text>
-
-        <View style={estilos.espacioEncabezado} />
-      </View>
-
       <ScrollView
-        style={estilos.contenido}
+        style={estilos.scroll}
+        contentContainerStyle={estilos.contenido}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
 
-        {/* Campo para modificar el nombre */}
-        <View style={estilos.seccionCampo}>
-          <Text style={estilos.etiquetaCampo}>
-            Nombre del servicio
-          </Text>
+        <Text style={estilos.subtitulo}>
+          Actualiza la información de tu servicio publicado
+        </Text>
 
-          <TextInput
-            style={estilos.campoTexto}
-            placeholder="Nombre del servicio"
-            placeholderTextColor="#999999"
-            value={nombre}
-            onChangeText={setNombre}
-          />
-        </View>
+        <Text style={estilos.etiqueta}>Nombre del servicio o habilidad</Text>
+        <TextInput
+          style={estilos.input}
+          placeholder="Nombre del servicio"
+          placeholderTextColor="#9CA3AF"
+          value={nombre}
+          onChangeText={setNombre}
+        />
 
-        {/* Campo para modificar la descripción */}
-        <View style={estilos.seccionCampo}>
-          <Text style={estilos.etiquetaCampo}>
-            Descripción
-          </Text>
+        <Text style={estilos.etiqueta}>Categoría</Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={estilos.chipsScroll}
+          contentContainerStyle={estilos.chipsContent}
+        >
+          {categoriasOpciones.map((cat) => {
+            const activa = cat.toLowerCase() === categoriaSeleccionada.toLowerCase();
+            return (
+              <Pressable
+                key={cat}
+                style={[estilos.chip, activa && estilos.chipActivo]}
+                onPress={() => setCategoriaSeleccionada(cat)}
+              >
+                <Text style={[estilos.chipTexto, activa && estilos.chipTextoActivo]}>
+                  {cat}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
 
-          <TextInput
-            style={estilos.campoDescripcion}
-            placeholder="Describe tu servicio..."
-            placeholderTextColor="#999999"
-            multiline={true}
-            textAlignVertical="top"
-            value={descripcion}
-            onChangeText={setDescripcion}
-          />
-        </View>
+        <Text style={estilos.etiqueta}>Créditos por hora</Text>
+        <TextInput
+          style={estilos.input}
+          placeholder="1"
+          placeholderTextColor="#9CA3AF"
+          keyboardType="decimal-pad"
+          value={creditosHora}
+          onChangeText={setCreditosHora}
+        />
 
-        {/* Selector para modificar la categoría */}
-        <View style={estilos.seccionCampo}>
-          <Text style={estilos.etiquetaCampo}>
-            Categoría
-          </Text>
+        <Text style={estilos.etiqueta}>Descripción</Text>
+        <TextInput
+          style={[estilos.input, estilos.textArea]}
+          placeholder="Describe en qué consiste el servicio..."
+          placeholderTextColor="#9CA3AF"
+          multiline
+          numberOfLines={4}
+          value={descripcion}
+          onChangeText={setDescripcion}
+        />
 
-          <Pressable
-            style={estilos.selector}
-            onPress={() => {
-              setMostrarCategorias(!mostrarCategorias);
-              setMostrarDuraciones(false);
-            }}
-          >
-            <Text style={estilos.iconoSelector}>✚</Text>
-
-            <Text style={estilos.textoSelector}>
-              {categoria}
-            </Text>
-
-            <Text style={estilos.flechaSelector}>
-              {mostrarCategorias ? '⌃' : '⌄'}
-            </Text>
-          </Pressable>
-
-          {mostrarCategorias && (
-            <View style={estilos.listaOpciones}>
-              {categorias.map((opcion, indice) => (
-                <Pressable
-                  key={indice}
-                  style={estilos.opcion}
-                  onPress={() => seleccionarCategoria(opcion)}
-                >
-                  <Text style={estilos.textoOpcion}>
-                    {opcion}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          )}
-        </View>
-
-        {/* Selector para modificar la duración */}
-        <View style={estilos.seccionCampo}>
-          <Text style={estilos.etiquetaCampo}>
-            Duración en horas
-          </Text>
-
-          <Pressable
-            style={estilos.selector}
-            onPress={() => {
-              setMostrarDuraciones(!mostrarDuraciones);
-              setMostrarCategorias(false);
-            }}
-          >
-            <Text style={estilos.iconoSelector}>◷</Text>
-
-            <Text style={estilos.textoSelector}>
-              {duracion}
-            </Text>
-
-            <Text style={estilos.flechaSelector}>
-              {mostrarDuraciones ? '⌃' : '⌄'}
-            </Text>
-          </Pressable>
-
-          {mostrarDuraciones && (
-            <View style={estilos.listaOpciones}>
-              {duraciones.map((opcion, indice) => (
-                <Pressable
-                  key={indice}
-                  style={estilos.opcion}
-                  onPress={() => seleccionarDuracion(opcion)}
-                >
-                  <Text style={estilos.textoOpcion}>
-                    {opcion}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          )}
-        </View>
-
-        {/* Botón para guardar los cambios */}
         <Pressable
           style={estilos.botonGuardar}
-          onPress={prepararActualizacion}
+          onPress={handleGuardarCambios}
+          disabled={guardando}
         >
           <Text style={estilos.textoBotonGuardar}>
-            Guardar cambios
+            {guardando ? 'Guardando...' : 'Guardar cambios'}
           </Text>
         </Pressable>
-
-        {/* Botón para cancelar la modificación */}
-        <Pressable
-          style={estilos.botonCancelar}
-          onPress={cancelarCambios}
-        >
-          <Text style={estilos.textoBotonCancelar}>
-            Cancelar
-          </Text>
-        </Pressable>
-
       </ScrollView>
-
-      {/* Ventana emergente de confirmación */}
-      <Modal
-        transparent={true}
-        visible={mostrarConfirmacion}
-        animationType="fade"
-        onRequestClose={() => setMostrarConfirmacion(false)}
-      >
-        <View style={estilos.fondoModal}>
-          <View style={estilos.contenedorModal}>
-
-            <View style={estilos.iconoPregunta}>
-              <Text style={estilos.simboloPregunta}>?</Text>
-            </View>
-
-            <Text style={estilos.tituloModal}>
-              ¿Guardar cambios?
-            </Text>
-
-            <Text style={estilos.mensajeModal}>
-              Se actualizará la información del servicio.
-              ¿Deseas continuar?
-            </Text>
-
-            <View style={estilos.botonesModal}>
-
-              <Pressable
-                style={estilos.botonAceptar}
-                onPress={actualizarServicio}
-              >
-                <Text style={estilos.textoBotonModal}>
-                  Aceptar
-                </Text>
-              </Pressable>
-
-              <Pressable
-                style={estilos.botonCancelarModal}
-                onPress={() => setMostrarConfirmacion(false)}
-              >
-                <Text style={estilos.textoCancelarModal}>
-                  Cancelar
-                </Text>
-              </Pressable>
-
-            </View>
-
-          </View>
-        </View>
-      </Modal>
-
-      {/* Ventana emergente de actualización exitosa */}
-      <Modal
-        transparent={true}
-        visible={mostrarExito}
-        animationType="fade"
-        onRequestClose={() => setMostrarExito(false)}
-      >
-        <View style={estilos.fondoModal}>
-          <View style={estilos.contenedorModal}>
-
-            <View style={estilos.iconoExito}>
-              <Text style={estilos.simboloExito}>✓</Text>
-            </View>
-
-            <Text style={estilos.tituloModal}>
-              Servicio actualizado
-            </Text>
-
-            <Text style={estilos.mensajeModal}>
-              Los cambios en el servicio se han guardado
-              correctamente.
-            </Text>
-
-            <Pressable
-              style={estilos.botonAceptarCompleto}
-              onPress={() => setMostrarExito(false)}
-            >
-              <Text style={estilos.textoBotonModal}>
-                Aceptar
-              </Text>
-            </Pressable>
-
-          </View>
-        </View>
-      </Modal>
-
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
-// Esta sección contiene los estilos visuales de la pantalla.
 const estilos = StyleSheet.create({
-
-  contenedorPrincipal: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-  },
-
-  encabezado: {
-    height: 60,
+  contenedor: { flex: 1, backgroundColor: '#FFFFFF' },
+  scroll: { flex: 1 },
+  contenido: { padding: 20, paddingBottom: 36 },
+  headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F0F0F0',
-  },
-
-  flechaRegreso: {
-    fontSize: 30,
-    color: '#222222',
-  },
-
-  tituloPrincipal: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#222222',
-  },
-
-  espacioEncabezado: {
-    width: 25,
-  },
-
-  contenido: {
-    flex: 1,
-    paddingHorizontal: 18,
-    paddingTop: 12,
-  },
-
-  seccionCampo: {
-    width: '100%',
-    marginBottom: 18,
-  },
-
-  etiquetaCampo: {
-    fontSize: 13,
-    fontWeight: 'bold',
-    color: '#333333',
+    marginTop: 6,
     marginBottom: 8,
   },
-
-  campoTexto: {
-    width: '100%',
-    height: 43,
-    borderWidth: 1,
-    borderColor: '#E5E5E5',
-    borderRadius: 7,
-    paddingHorizontal: 12,
-    fontSize: 13,
-    color: '#333333',
-  },
-
-  campoDescripcion: {
-    width: '100%',
-    height: 105,
-    borderWidth: 1,
-    borderColor: '#E5E5E5',
-    borderRadius: 7,
-    paddingHorizontal: 12,
-    paddingTop: 11,
-    fontSize: 13,
-    color: '#333333',
-  },
-
-  selector: {
-    width: '100%',
-    height: 43,
-    borderWidth: 1,
-    borderColor: '#E5E5E5',
-    borderRadius: 7,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-  },
-
-  iconoSelector: {
-    fontSize: 17,
-    color: '#29945A',
-    marginRight: 12,
-  },
-
-  textoSelector: {
-    flex: 1,
-    fontSize: 13,
-    color: '#444444',
-  },
-
-  flechaSelector: {
-    fontSize: 20,
-    color: '#777777',
-  },
-
-  listaOpciones: {
-    width: '100%',
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E5E5E5',
-    borderRadius: 7,
-    marginTop: 5,
-    overflow: 'hidden',
-  },
-
-  opcion: {
-    paddingVertical: 12,
-    paddingHorizontal: 13,
-    borderBottomWidth: 1,
-    borderBottomColor: '#EEEEEE',
-  },
-
-  textoOpcion: {
-    fontSize: 13,
-    color: '#444444',
-  },
-
-  botonGuardar: {
-    width: '100%',
-    height: 45,
-    backgroundColor: '#1675E8',
-    borderRadius: 7,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: 5,
-  },
-
-  textoBotonGuardar: {
-    fontSize: 14,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
-  },
-
-  botonCancelar: {
-    width: '100%',
-    height: 42,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 25,
-  },
-
-  textoBotonCancelar: {
-    fontSize: 13,
-    color: '#666666',
-  },
-
-  // Estilos de las ventanas emergentes.
-  fondoModal: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 35,
-  },
-
-  contenedorModal: {
-    width: '100%',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    padding: 20,
-    alignItems: 'center',
-  },
-
-  iconoPregunta: {
-    width: 58,
-    height: 58,
-    borderRadius: 30,
-    backgroundColor: '#E5F1FF',
-    borderWidth: 5,
-    borderColor: '#D1E6FF',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-
-  simboloPregunta: {
-    fontSize: 30,
-    fontWeight: 'bold',
-    color: '#2584D8',
-  },
-
-  iconoExito: {
-    width: 58,
-    height: 58,
-    borderRadius: 30,
-    backgroundColor: '#E2F6E9',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-
-  simboloExito: {
-    fontSize: 35,
-    fontWeight: 'bold',
-    color: '#29945A',
-  },
-
-  tituloModal: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#222222',
-    textAlign: 'center',
-    marginBottom: 10,
-  },
-
-  mensajeModal: {
+  backButton: { padding: 6, marginRight: 10 },
+  backButtonText: { fontSize: 26, fontWeight: 'bold', color: '#1E3A8A' },
+  tituloHeader: { fontSize: 21, fontWeight: 'bold', color: '#1E3A8A' },
+  subtitulo: { fontSize: 13, color: '#6B7280', marginBottom: 18 },
+  etiqueta: {
     fontSize: 12,
-    color: '#777777',
-    textAlign: 'center',
-    lineHeight: 18,
-    marginBottom: 18,
+    fontWeight: 'bold',
+    color: '#374151',
+    marginBottom: 6,
+    marginTop: 8,
   },
-
-  botonesModal: {
-    width: '100%',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-
-  botonAceptar: {
-    flex: 1,
-    height: 42,
-    backgroundColor: '#1675E8',
-    borderRadius: 6,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-
-  botonCancelarModal: {
-    flex: 1,
-    height: 42,
-    backgroundColor: '#FFFFFF',
+  input: {
+    backgroundColor: '#F9FAFB',
     borderWidth: 1,
-    borderColor: '#DDDDDD',
-    borderRadius: 6,
-    justifyContent: 'center',
+    borderColor: '#D1D5DB',
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    fontSize: 14,
+    color: '#1F2937',
+  },
+  textArea: {
+    minHeight: 96,
+    textAlignVertical: 'top',
+  },
+  chipsScroll: { marginVertical: 4 },
+  chipsContent: { gap: 8, paddingRight: 8 },
+  chip: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: '#F3F4F6',
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
+  },
+  chipActivo: {
+    backgroundColor: '#1E3A8A',
+    borderColor: '#1E3A8A',
+  },
+  chipTexto: { fontSize: 12, fontWeight: '600', color: '#374151' },
+  chipTextoActivo: { color: '#FFFFFF' },
+  botonGuardar: {
+    marginTop: 22,
+    backgroundColor: '#1E3A8A',
+    paddingVertical: 15,
+    borderRadius: 8,
     alignItems: 'center',
   },
-
-  botonAceptarCompleto: {
-    width: '100%',
-    height: 42,
-    backgroundColor: '#1675E8',
-    borderRadius: 6,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-
-  textoBotonModal: {
-    fontSize: 13,
-    fontWeight: 'bold',
+  textoBotonGuardar: {
     color: '#FFFFFF',
-  },
-
-  textoCancelarModal: {
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: 'bold',
-    color: '#555555',
   },
-
 });

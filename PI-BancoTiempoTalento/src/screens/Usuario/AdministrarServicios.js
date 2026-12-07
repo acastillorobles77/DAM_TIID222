@@ -1,6 +1,5 @@
-
-import { router } from 'expo-router';
-import React, { useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
@@ -9,78 +8,113 @@ import {
   StatusBar,
   Pressable,
   Modal,
+  Alert,
 } from 'react-native';
+import {
+  obtenerServicios,
+  eliminarServicioPorId,
+  obtenerUsuarioActivoId,
+} from '../../bancoRepository';
 
 export default function AdministrarServicios() {
+  const params = useLocalSearchParams();
+  const rawUsuarioId = params.id ?? params.usuarioId ?? params.id_usuario;
+  const idDesdeParams =
+    rawUsuarioId && !Number.isNaN(Number(rawUsuarioId))
+      ? Number(rawUsuarioId)
+      : null;
 
-  // Esta sección contiene los servicios registrados por el usuario.
-  const [servicios, setServicios] = useState([
-    {
-      id: 1,
-      nombre: 'Entrenamiento Funcional',
-      categoria: 'Deportes',
-      duracion: '1 hora',
-      creditos: '1 crédito / hora',
-      icono: '✚',
-      color: '#E2F5E8',
-      colorIcono: '#29945A',
-    },
-    {
-      id: 2,
-      nombre: 'Fútbol Básico',
-      categoria: 'Deportes',
-      duracion: '1 hora',
-      creditos: '1 crédito / hora',
-      icono: '⚽',
-      color: '#E8F5E9',
-      colorIcono: '#29945A',
-    },
-    {
-      id: 3,
-      nombre: 'Inglés Conversacional',
-      categoria: 'Idiomas',
-      duracion: '1 hora',
-      creditos: '1 crédito / hora',
-      icono: '文',
-      color: '#F2EAFE',
-      colorIcono: '#8254B9',
-    },
-    {
-      id: 4,
-      nombre: 'Programación en Python',
-      categoria: 'Tecnología',
-      duracion: '1 hora',
-      creditos: '1 crédito / hora',
-      icono: '▣',
-      color: '#EAF2FF',
-      colorIcono: '#3978C8',
-    },
-  ]);
-
-  // Esta sección controla las ventanas emergentes de eliminación.
+  const [usuarioIdResuelto, setUsuarioIdResuelto] = useState(idDesdeParams);
+  const [servicios, setServicios] = useState([]);
   const [mostrarConfirmacion, setMostrarConfirmacion] = useState(false);
   const [mostrarExito, setMostrarExito] = useState(false);
-
-  // Esta variable guarda temporalmente el servicio seleccionado.
   const [servicioSeleccionado, setServicioSeleccionado] = useState(null);
 
-  // Esta función prepara la confirmación de eliminación.
+  const cargarServicios = useCallback(async () => {
+    const { servicios: datos, error } = await obtenerServicios(idDesdeParams);
+    if (error) {
+      Alert.alert('Error', error);
+      return;
+    }
+    setServicios(datos);
+
+    if (idDesdeParams) {
+      setUsuarioIdResuelto(idDesdeParams);
+    } else if (datos.length > 0 && datos[0].id_anunciante) {
+      setUsuarioIdResuelto(Number(datos[0].id_anunciante));
+    } else {
+      const idFallback = await obtenerUsuarioActivoId();
+      setUsuarioIdResuelto(idFallback);
+    }
+  }, [idDesdeParams]);
+
+  useFocusEffect(
+    useCallback(() => {
+      cargarServicios();
+    }, [cargarServicios])
+  );
+
+  const irARegistrar = async () => {
+    let idAUsar = usuarioIdResuelto ?? idDesdeParams;
+
+    if (!idAUsar && servicios.length > 0 && servicios[0].id_anunciante) {
+      idAUsar = Number(servicios[0].id_anunciante);
+    }
+
+    if (!idAUsar) {
+      idAUsar = await obtenerUsuarioActivoId();
+    }
+
+    if (!idAUsar) {
+      Alert.alert(
+        'Sin usuario disponible',
+        'No se encontró un usuario registrado en la base de datos.'
+      );
+      return;
+    }
+
+    router.push({
+      pathname: '/registrarservicio',
+      params: { id: String(idAUsar) },
+    });
+  };
+
+  const irAModificar = (servicio) => {
+    const idServicio = servicio.id_servicio ?? servicio.id;
+    const idAnunciante =
+      servicio.id_anunciante ?? usuarioIdResuelto ?? idDesdeParams ?? '';
+
+    router.push({
+      pathname: '/modificarservicio',
+      params: {
+        id: String(idServicio),
+        usuarioId: idAnunciante ? String(idAnunciante) : '',
+        nombre: servicio.nombre ?? '',
+        descripcion: servicio.descripcion ?? '',
+        categoria: servicio.categoria ?? 'Deportes',
+        duracion: servicio.duracion ?? '1 hora',
+      },
+    });
+  };
+
   const prepararEliminacion = (servicio) => {
     setServicioSeleccionado(servicio);
     setMostrarConfirmacion(true);
   };
 
-  // Esta función elimina el servicio seleccionado de la lista local.
-  const eliminarServicio = () => {
-    if (servicioSeleccionado) {
-      setServicios((listaActual) =>
-        listaActual.filter(
-          (servicio) => servicio.id !== servicioSeleccionado.id
-        )
-      );
+  const eliminarServicio = async () => {
+    if (!servicioSeleccionado) return;
+
+    const idServicio = servicioSeleccionado.id_servicio ?? servicioSeleccionado.id;
+    const { ok, error } = await eliminarServicioPorId(idServicio);
+    setMostrarConfirmacion(false);
+
+    if (!ok) {
+      Alert.alert('Error', error);
+      return;
     }
 
-    setMostrarConfirmacion(false);
+    await cargarServicios();
     setMostrarExito(true);
   };
 
@@ -92,9 +126,11 @@ export default function AdministrarServicios() {
         style={estilos.contenido}
         showsVerticalScrollIndicator={false}
       >
-
         {/* Botón para registrar un servicio nuevo */}
-        <Pressable style={estilos.botonRegistrar} onPress={() => router.push("/registrarservicio")}>
+        <Pressable
+          style={estilos.botonRegistrar}
+          onPress={irARegistrar}
+        >
           <Text style={estilos.simboloRegistrar}>＋</Text>
           <Text style={estilos.textoBotonRegistrar}>
             Registrar nuevo servicio
@@ -103,82 +139,63 @@ export default function AdministrarServicios() {
 
         {/* Listado de servicios del usuario */}
         <View style={estilos.listaServicios}>
-
-          {servicios.map((servicio) => (
-            <View
-              key={servicio.id}
-              style={estilos.tarjetaServicio}
-            >
-
-              {/* Icono del servicio */}
-              <View
-                style={[
-                  estilos.iconoServicio,
-                  { backgroundColor: servicio.color },
-                ]}
-              >
-                <Text
-                  style={[
-                    estilos.simboloServicio,
-                    { color: servicio.colorIcono },
-                  ]}
-                >
-                  {servicio.icono}
-                </Text>
-              </View>
-
-              {/* Información del servicio */}
-              <View style={estilos.informacionServicio}>
-
-                <Text style={estilos.nombreServicio}>
-                  {servicio.nombre}
-                </Text>
-
-                <Text style={estilos.datoServicio}>
-                  {servicio.categoria}
-                </Text>
-
-                <Text style={estilos.datoServicio}>
-                  ◷  {servicio.duracion}
-                </Text>
-
-                <Text style={estilos.datoServicio}>
-                  {servicio.creditos}
-                </Text>
-
-              </View>
-
-              {/* Opciones para modificar y eliminar */}
-              <View style={estilos.botonesAccion}>
-
-                <Pressable style={estilos.botonModificar}>
-                  <Text style={estilos.textoModificar}>
-                    ✎ Modificar
+          {servicios.map((servicio, index) => {
+            const clave = servicio.id_servicio ?? servicio.id ?? index;
+            return (
+              <View key={clave} style={estilos.tarjetaServicio}>
+                <View style={[estilos.iconoServicio, { backgroundColor: '#E2F5E8' }]}>
+                  <Text style={[estilos.simboloServicio, { color: '#29945A' }]}>
+                    {servicio.icono || '✚'}
                   </Text>
-                </Pressable>
+                </View>
 
-                <Pressable
-                  style={estilos.botonEliminar}
-                  onPress={() => prepararEliminacion(servicio)}
-                >
-                  <Text style={estilos.textoEliminar}>
-                    ▣ Eliminar
+                <View style={estilos.informacionServicio}>
+                  <Text style={estilos.nombreServicio}>
+                    {servicio.nombre}
                   </Text>
-                </Pressable>
 
+                  <Text style={estilos.datoServicio}>
+                    {servicio.categoria}
+                  </Text>
+
+                  <Text style={estilos.datoServicio}>
+                    ◷  {servicio.duracion}
+                  </Text>
+
+                  <Text style={estilos.datoServicio}>
+                    {servicio.creditos || '1 crédito / hora'}
+                  </Text>
+                </View>
+
+                <View style={estilos.botonesAccion}>
+                  <Pressable
+                    style={estilos.botonModificar}
+                    onPress={() => irAModificar(servicio)}
+                  >
+                    <Text style={estilos.textoModificar}>
+                      ✎ Modificar
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    style={estilos.botonEliminar}
+                    onPress={() => prepararEliminacion(servicio)}
+                  >
+                    <Text style={estilos.textoEliminar}>
+                      ▣ Eliminar
+                    </Text>
+                  </Pressable>
+                </View>
               </View>
-
-            </View>
-          ))}
+            );
+          })}
 
           {servicios.length === 0 && (
             <Text style={estilos.textoSinServicios}>
               No tienes servicios registrados.
             </Text>
           )}
-
         </View>
-
       </ScrollView>
 
       {/* Ventana de confirmación para eliminar */}
@@ -190,7 +207,6 @@ export default function AdministrarServicios() {
       >
         <View style={estilos.fondoModal}>
           <View style={estilos.contenedorModal}>
-
             <View style={estilos.iconoPregunta}>
               <Text style={estilos.simboloPregunta}>?</Text>
             </View>
@@ -205,7 +221,6 @@ export default function AdministrarServicios() {
             </Text>
 
             <View style={estilos.botonesModal}>
-
               <Pressable
                 style={estilos.botonAceptar}
                 onPress={eliminarServicio}
@@ -223,9 +238,7 @@ export default function AdministrarServicios() {
                   No
                 </Text>
               </Pressable>
-
             </View>
-
           </View>
         </View>
       </Modal>
@@ -239,7 +252,6 @@ export default function AdministrarServicios() {
       >
         <View style={estilos.fondoModal}>
           <View style={estilos.contenedorModal}>
-
             <View style={estilos.iconoExito}>
               <Text style={estilos.simboloExito}>✓</Text>
             </View>
@@ -263,23 +275,18 @@ export default function AdministrarServicios() {
                 Aceptar
               </Text>
             </Pressable>
-
           </View>
         </View>
       </Modal>
-
     </View>
   );
 }
 
-// Esta sección contiene los estilos visuales de la interfaz.
 const estilos = StyleSheet.create({
-
   contenedorPrincipal: {
     flex: 1,
     backgroundColor: '#FFFFFF',
   },
-
   encabezado: {
     height: 60,
     flexDirection: 'row',
@@ -289,27 +296,22 @@ const estilos = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#F0F0F0',
   },
-
   flechaRegreso: {
     fontSize: 30,
     color: '#222222',
   },
-
   tituloPrincipal: {
     fontSize: 16,
     fontWeight: 'bold',
     color: '#222222',
   },
-
   espacioEncabezado: {
     width: 25,
   },
-
   contenido: {
     flex: 1,
     paddingHorizontal: 16,
   },
-
   botonRegistrar: {
     width: '100%',
     height: 44,
@@ -321,23 +323,19 @@ const estilos = StyleSheet.create({
     marginTop: 18,
     marginBottom: 18,
   },
-
   simboloRegistrar: {
     fontSize: 23,
     color: '#FFFFFF',
     marginRight: 8,
   },
-
   textoBotonRegistrar: {
     fontSize: 13,
     fontWeight: 'bold',
     color: '#FFFFFF',
   },
-
   listaServicios: {
     width: '100%',
   },
-
   tarjetaServicio: {
     width: '100%',
     minHeight: 110,
@@ -350,7 +348,6 @@ const estilos = StyleSheet.create({
     padding: 10,
     marginBottom: 12,
   },
-
   iconoServicio: {
     width: 43,
     height: 43,
@@ -359,36 +356,30 @@ const estilos = StyleSheet.create({
     alignItems: 'center',
     marginRight: 9,
   },
-
   simboloServicio: {
     fontSize: 23,
     fontWeight: 'bold',
   },
-
   informacionServicio: {
     flex: 1,
     justifyContent: 'center',
   },
-
   nombreServicio: {
     fontSize: 12,
     fontWeight: 'bold',
     color: '#222222',
     marginBottom: 5,
   },
-
   datoServicio: {
     fontSize: 10,
     color: '#777777',
     marginBottom: 3,
   },
-
   botonesAccion: {
     width: 76,
     alignItems: 'stretch',
     marginLeft: 5,
   },
-
   botonModificar: {
     backgroundColor: '#EAF2FF',
     paddingVertical: 7,
@@ -396,34 +387,28 @@ const estilos = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 7,
   },
-
   textoModificar: {
     fontSize: 10,
     fontWeight: 'bold',
     color: '#3978C8',
   },
-
   botonEliminar: {
     backgroundColor: '#FDECEC',
     paddingVertical: 7,
     borderRadius: 5,
     alignItems: 'center',
   },
-
   textoEliminar: {
     fontSize: 10,
     fontWeight: 'bold',
     color: '#D9534F',
   },
-
   textoSinServicios: {
     fontSize: 14,
     color: '#888888',
     textAlign: 'center',
     marginTop: 35,
   },
-
-  // Estilos de las ventanas emergentes.
   fondoModal: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.55)',
@@ -431,7 +416,6 @@ const estilos = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 35,
   },
-
   contenedorModal: {
     width: '100%',
     backgroundColor: '#FFFFFF',
@@ -439,7 +423,6 @@ const estilos = StyleSheet.create({
     padding: 20,
     alignItems: 'center',
   },
-
   iconoPregunta: {
     width: 58,
     height: 58,
@@ -451,13 +434,11 @@ const estilos = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 12,
   },
-
   simboloPregunta: {
     fontSize: 30,
     fontWeight: 'bold',
     color: '#2584D8',
   },
-
   iconoExito: {
     width: 58,
     height: 58,
@@ -467,13 +448,11 @@ const estilos = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 12,
   },
-
   simboloExito: {
     fontSize: 35,
     fontWeight: 'bold',
     color: '#29945A',
   },
-
   tituloModal: {
     fontSize: 16,
     fontWeight: 'bold',
@@ -481,7 +460,6 @@ const estilos = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 10,
   },
-
   mensajeModal: {
     fontSize: 12,
     color: '#777777',
@@ -489,14 +467,12 @@ const estilos = StyleSheet.create({
     lineHeight: 18,
     marginBottom: 18,
   },
-
   botonesModal: {
     width: '100%',
     flexDirection: 'row',
     justifyContent: 'space-between',
     gap: 10,
   },
-
   botonAceptar: {
     flex: 1,
     height: 42,
@@ -505,7 +481,6 @@ const estilos = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-
   botonCancelar: {
     flex: 1,
     height: 42,
@@ -516,7 +491,6 @@ const estilos = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-
   botonAceptarCompleto: {
     width: '100%',
     height: 42,
@@ -525,17 +499,14 @@ const estilos = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-
   textoBotonModal: {
     fontSize: 13,
     fontWeight: 'bold',
     color: '#FFFFFF',
   },
-
   textoCancelar: {
     fontSize: 13,
     fontWeight: 'bold',
     color: '#555555',
   },
-
 });

@@ -1,128 +1,115 @@
-
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   StatusBar,
   Pressable,
+  Modal,
+  Alert,
 } from 'react-native';
-import { router } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import {
+  obtenerSolicitudesPorUsuario,
+  cancelarSolicitud,
+} from '../../bancoRepository';
+
+const estilosPorCategoria = {
+  Deportes: { icono: '⚽', color: '#E2F5E8', colorIcono: '#29945A' },
+  Idiomas: { icono: '文', color: '#F2EAFE', colorIcono: '#8254B9' },
+  Tecnología: { icono: '▣', color: '#EAF2FF', colorIcono: '#3978C8' },
+  'Desarrollo Profesional': { icono: '✦', color: '#FFF1E3', colorIcono: '#D98A36' },
+  Salud: { icono: '✚', color: '#EAF2FF', colorIcono: '#3978C8' },
+  Hogar: { icono: '✿', color: '#E8F7ED', colorIcono: '#29945A' },
+};
 
 export default function HistorialSolicitudes() {
+  const params = useLocalSearchParams();
+  const rawId = params.id ?? params.usuarioId ?? params.id_usuario;
+  const idParam = rawId && !Number.isNaN(Number(rawId)) ? Number(rawId) : null;
 
-  // Esta sección contiene las solicitudes realizadas por el usuario.
-  const solicitudes = [
-    {
-      id: 1,
-      nombre: 'Entrenamiento Funcional',
-      prestador: 'Carlos Ruiz',
-      categoria: 'Deportes',
-      duracion: '1 hora',
-      estado: 'Aprobada',
-      icono: '✚',
-      color: '#E2F5E8',
-      colorIcono: '#29945A',
-    },
-    {
-      id: 2,
-      nombre: 'Fútbol Básico',
-      prestador: 'Luis Hernández',
-      categoria: 'Deportes',
-      duracion: '1 hora',
-      estado: 'Pendiente',
-      icono: '⚽',
-      color: '#E8F5E9',
-      colorIcono: '#29945A',
-    },
-    {
-      id: 3,
-      nombre: 'Inglés Conversacional',
-      prestador: 'Ana Martínez',
-      categoria: 'Idiomas',
-      duracion: '1 hora',
-      estado: 'Aprobada',
-      icono: '文',
-      color: '#F2EAFE',
-      colorIcono: '#8254B9',
-    },
-    {
-      id: 4,
-      nombre: 'Programación en Python',
-      prestador: 'María López',
-      categoria: 'Tecnología',
-      duracion: '2 horas',
-      estado: 'Rechazada',
-      icono: '▣',
-      color: '#EAF2FF',
-      colorIcono: '#3978C8',
-    },
-    {
-      id: 5,
-      nombre: 'Liderazgo Personal',
-      prestador: 'Sofía García',
-      categoria: 'Desarrollo Profesional',
-      duracion: '1 hora',
-      estado: 'Aprobada',
-      icono: '✦',
-      color: '#FFF1E3',
-      colorIcono: '#D98A36',
-    },
-    {
-      id: 6,
-      nombre: 'Entrenamiento Funcional',
-      prestador: 'Carlos Ruiz',
-      categoria: 'Deportes',
-      duracion: '1 hora',
-      estado: 'Pendiente',
-      icono: '✚',
-      color: '#F0EAFE',
-      colorIcono: '#8254B9',
-    },
-  ];
-
-  // Esta sección controla el filtro seleccionado.
+  const [solicitudes, setSolicitudes] = useState([]);
   const [filtroActivo, setFiltroActivo] = useState('Todos');
+  const [cargando, setCargando] = useState(true);
+  const [solicitudDetalle, setSolicitudDetalle] = useState(null);
+  const [cancelando, setCancelando] = useState(false);
 
-  // Esta sección contiene las opciones de filtrado.
-  const filtros = [
-    'Todos',
-    'Pendientes',
-    'Aprobadas',
-    'Rechazadas',
-  ];
+  const filtros = ['Todos', 'Pendientes', 'Aprobadas', 'Canceladas'];
 
-  // Esta función filtra las solicitudes según su estado.
-  const solicitudesFiltradas = solicitudes.filter((solicitud) => {
-    if (filtroActivo === 'Todos') {
-      return true;
+  const cargarSolicitudes = useCallback(async () => {
+    setCargando(true);
+    const { solicitudes: datos, error } = await obtenerSolicitudesPorUsuario(
+      idParam
+    );
+    setCargando(false);
+
+    if (error) {
+      Alert.alert('Error', error);
+      return;
     }
+    setSolicitudes(Array.isArray(datos) ? datos : []);
+  }, [idParam]);
 
-    return solicitud.estado === filtroActivo.slice(0, -1);
+  useFocusEffect(
+    useCallback(() => {
+      cargarSolicitudes();
+    }, [cargarSolicitudes])
+  );
+
+  const normalizarEstadoVisible = (estado) => {
+    if (estado === 'Aceptada' || estado === 'Aprobada') return 'Aprobada';
+    if (estado === 'Cancelada' || estado === 'Rechazada') return 'Cancelada';
+    return 'Pendiente';
+  };
+
+  const solicitudesFiltradas = solicitudes.filter((solicitud) => {
+    const estadoVisible = normalizarEstadoVisible(solicitud.estado);
+    if (filtroActivo === 'Todos') return true;
+    if (filtroActivo === 'Pendientes') return estadoVisible === 'Pendiente';
+    if (filtroActivo === 'Aprobadas') return estadoVisible === 'Aprobada';
+    if (filtroActivo === 'Canceladas') return estadoVisible === 'Cancelada';
+    return true;
   });
 
-  // Esta función determina el color de cada estado.
-  const obtenerColorEstado = (estado) => {
-    if (estado === 'Aprobada') {
-      return {
-        fondo: '#E4F5E9',
-        texto: '#29945A',
-      };
+  const obtenerColorEstado = (estadoVisible) => {
+    if (estadoVisible === 'Aprobada') {
+      return { fondo: '#E4F5E9', texto: '#29945A' };
     }
-
-    if (estado === 'Pendiente') {
-      return {
-        fondo: '#E6F0FF',
-        texto: '#3978C8',
-      };
+    if (estadoVisible === 'Pendiente') {
+      return { fondo: '#E6F0FF', texto: '#3978C8' };
     }
+    return { fondo: '#FDEAEA', texto: '#D9534F' };
+  };
 
-    return {
-      fondo: '#FDEAEA',
-      texto: '#D9534F',
-    };
+  const handleConfirmarCancelacion = () => {
+    if (!solicitudDetalle || cancelando) return;
+
+    Alert.alert(
+      'Cancelar solicitud',
+      `¿Deseas cancelar la solicitud de "${solicitudDetalle.nombre}"?`,
+      [
+        { text: 'No', style: 'cancel' },
+        {
+          text: 'Sí',
+          style: 'destructive',
+          onPress: async () => {
+            setCancelando(true);
+            const res = await cancelarSolicitud(solicitudDetalle.id);
+            setCancelando(false);
+
+            if (!res.ok) {
+              Alert.alert('Error', res.error || 'No se pudo cancelar.');
+              return;
+            }
+
+            setSolicitudDetalle(null);
+            await cargarSolicitudes();
+            Alert.alert('Solicitud cancelada', 'El estado cambió a Cancelada.');
+          },
+        },
+      ]
+    );
   };
 
   return (
@@ -163,36 +150,38 @@ export default function HistorialSolicitudes() {
         style={estilos.contenido}
         showsVerticalScrollIndicator={false}
       >
-
-        {solicitudesFiltradas.map((solicitud) => {
-          const colorEstado = obtenerColorEstado(solicitud.estado);
+        {solicitudesFiltradas.map((solicitud, index) => {
+          const estadoVisible = normalizarEstadoVisible(solicitud.estado);
+          const colorEstado = obtenerColorEstado(estadoVisible);
+          const estiloCat = estilosPorCategoria[solicitud.categoria] || {
+            icono: '◈',
+            color: '#EAF2FF',
+            colorIcono: '#3978C8',
+          };
 
           return (
-            <View
-              key={solicitud.id}
+            <Pressable
+              key={solicitud.id ?? index}
               style={estilos.tarjetaSolicitud}
+              onPress={() => setSolicitudDetalle(solicitud)}
             >
-
-              {/* Icono del servicio */}
               <View
                 style={[
                   estilos.iconoServicio,
-                  { backgroundColor: solicitud.color },
+                  { backgroundColor: estiloCat.color },
                 ]}
               >
                 <Text
                   style={[
                     estilos.simboloServicio,
-                    { color: solicitud.colorIcono },
+                    { color: estiloCat.colorIcono },
                   ]}
                 >
-                  {solicitud.icono}
+                  {estiloCat.icono}
                 </Text>
               </View>
 
-              {/* Información del servicio */}
               <View style={estilos.informacionSolicitud}>
-
                 <Text style={estilos.nombreServicio}>
                   {solicitud.nombre}
                 </Text>
@@ -206,12 +195,10 @@ export default function HistorialSolicitudes() {
                 </Text>
 
                 <Text style={estilos.datoSolicitud}>
-                  ◷ {solicitud.duracion}
+                  ◷ {solicitud.duracion || '1 hora'}
                 </Text>
-
               </View>
 
-              {/* Estado de la solicitud */}
               <View style={estilos.contenedorEstado}>
                 <View
                   style={[
@@ -225,80 +212,139 @@ export default function HistorialSolicitudes() {
                       { color: colorEstado.texto },
                     ]}
                   >
-                    {solicitud.estado}
+                    {estadoVisible}
                   </Text>
                 </View>
 
                 <Text style={estilos.flechaSolicitud}>›</Text>
               </View>
-
-            </View>
+            </Pressable>
           );
         })}
 
-        {/* Mensaje cuando no existen solicitudes */}
-        {solicitudesFiltradas.length === 0 && (
+        {!cargando && solicitudesFiltradas.length === 0 && (
           <View style={estilos.contenedorVacio}>
             <Text style={estilos.iconoVacio}>◷</Text>
-
             <Text style={estilos.textoVacio}>
               No hay solicitudes en este estado.
             </Text>
           </View>
         )}
-
       </ScrollView>
 
+      {/* Modal de detalle y cancelación de la solicitud */}
+      <Modal
+        visible={Boolean(solicitudDetalle)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSolicitudDetalle(null)}
+      >
+        <View style={estilos.fondoModal}>
+          {solicitudDetalle && (() => {
+            const estadoVisible = normalizarEstadoVisible(
+              solicitudDetalle.estado
+            );
+            const colorEstado = obtenerColorEstado(estadoVisible);
+            const puedeCancelar = estadoVisible === 'Pendiente';
+
+            return (
+              <View style={estilos.cajaModal}>
+                <Text style={estilos.tituloModal}>
+                  {solicitudDetalle.nombre}
+                </Text>
+
+                <View
+                  style={[
+                    estilos.etiquetaEstadoModal,
+                    { backgroundColor: colorEstado.fondo },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      estilos.textoEstado,
+                      { color: colorEstado.texto },
+                    ]}
+                  >
+                    {estadoVisible}
+                  </Text>
+                </View>
+
+                <View style={estilos.filaDetalle}>
+                  <Text style={estilos.etiquetaDetalle}>Prestador:</Text>
+                  <Text style={estilos.valorDetalle}>
+                    {solicitudDetalle.prestador}
+                  </Text>
+                </View>
+
+                <View style={estilos.filaDetalle}>
+                  <Text style={estilos.etiquetaDetalle}>Categoría:</Text>
+                  <Text style={estilos.valorDetalle}>
+                    {solicitudDetalle.categoria}
+                  </Text>
+                </View>
+
+                <View style={estilos.filaDetalle}>
+                  <Text style={estilos.etiquetaDetalle}>Duración:</Text>
+                  <Text style={estilos.valorDetalle}>
+                    {solicitudDetalle.duracion || '1 hora'}
+                  </Text>
+                </View>
+
+                {solicitudDetalle.descripcion ? (
+                  <View style={estilos.bloqueDescripcion}>
+                    <Text style={estilos.etiquetaDetalle}>Descripción:</Text>
+                    <Text style={estilos.textoDescripcion}>
+                      {solicitudDetalle.descripcion}
+                    </Text>
+                  </View>
+                ) : null}
+
+                <View style={estilos.botonesModal}>
+                  <Pressable
+                    style={estilos.botonCerrar}
+                    onPress={() => setSolicitudDetalle(null)}
+                    disabled={cancelando}
+                  >
+                    <Text style={estilos.textoCerrar}>Cerrar</Text>
+                  </Pressable>
+
+                  {puedeCancelar && (
+                    <Pressable
+                      style={estilos.botonCancelarSol}
+                      onPress={handleConfirmarCancelacion}
+                      disabled={cancelando}
+                    >
+                      <Text style={estilos.textoCancelarSol}>
+                        {cancelando ? 'Cancelando...' : 'Cancelar solicitud'}
+                      </Text>
+                    </Pressable>
+                  )}
+                </View>
+              </View>
+            );
+          })()}
+        </View>
+      </Modal>
     </View>
   );
 }
 
-// Esta sección contiene los estilos visuales de la pantalla.
 const estilos = StyleSheet.create({
-
   contenedorPrincipal: {
     flex: 1,
     backgroundColor: '#FFFFFF',
   },
-
-  encabezado: {
-    height: 60,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F0F0F0',
-  },
-
-  flechaRegreso: {
-    fontSize: 30,
-    color: '#222222',
-  },
-
-  tituloPrincipal: {
-    fontSize: 17,
-    fontWeight: 'bold',
-    color: '#222222',
-  },
-
-  espacioEncabezado: {
-    width: 25,
-  },
-
   seccionFiltros: {
     width: '100%',
     paddingVertical: 13,
     borderBottomWidth: 1,
     borderBottomColor: '#EEEEEE',
   },
-
   contenedorFiltros: {
     paddingHorizontal: 15,
     flexDirection: 'row',
     alignItems: 'center',
   },
-
   botonFiltro: {
     paddingHorizontal: 15,
     paddingVertical: 9,
@@ -306,27 +352,22 @@ const estilos = StyleSheet.create({
     backgroundColor: '#F4F5F7',
     marginRight: 9,
   },
-
   filtroActivo: {
     backgroundColor: '#EAF2FF',
   },
-
   textoFiltro: {
     fontSize: 12,
     color: '#777777',
   },
-
   textoFiltroActivo: {
     color: '#3978C8',
     fontWeight: 'bold',
   },
-
   contenido: {
     flex: 1,
     paddingHorizontal: 15,
     paddingTop: 15,
   },
-
   tarjetaSolicitud: {
     width: '100%',
     minHeight: 100,
@@ -339,7 +380,6 @@ const estilos = StyleSheet.create({
     padding: 10,
     marginBottom: 12,
   },
-
   iconoServicio: {
     width: 43,
     height: 43,
@@ -348,108 +388,134 @@ const estilos = StyleSheet.create({
     alignItems: 'center',
     marginRight: 10,
   },
-
   simboloServicio: {
     fontSize: 22,
     fontWeight: 'bold',
   },
-
   informacionSolicitud: {
     flex: 1,
   },
-
   nombreServicio: {
     fontSize: 12,
     fontWeight: 'bold',
     color: '#222222',
     marginBottom: 5,
   },
-
   datoSolicitud: {
     fontSize: 10,
     color: '#777777',
     marginBottom: 3,
   },
-
   contenedorEstado: {
     alignItems: 'flex-end',
     justifyContent: 'space-between',
     alignSelf: 'stretch',
     paddingVertical: 5,
   },
-
   etiquetaEstado: {
     paddingHorizontal: 8,
     paddingVertical: 5,
     borderRadius: 6,
   },
-
   textoEstado: {
     fontSize: 9,
     fontWeight: 'bold',
   },
-
   flechaSolicitud: {
     fontSize: 22,
     color: '#AAAAAA',
   },
-
   contenedorVacio: {
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 60,
   },
-
   iconoVacio: {
     fontSize: 38,
     color: '#AAAAAA',
     marginBottom: 12,
   },
-
   textoVacio: {
     fontSize: 13,
     color: '#888888',
   },
-
-  // Barra inferior de navegación.
-  barraInferior: {
-    height: 68,
-    borderTopWidth: 1,
-    borderTopColor: '#EEEEEE',
-    backgroundColor: '#FFFFFF',
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-  },
-
-  opcionNavegacion: {
+  fondoModal: {
     flex: 1,
-    alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.5)',
     justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
   },
-
-  iconoNavegacion: {
-    fontSize: 22,
-    color: '#999999',
-    marginBottom: 3,
+  cajaModal: {
+    width: '100%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 20,
   },
-
-  textoNavegacion: {
-    fontSize: 11,
-    color: '#999999',
-  },
-
-  iconoActivo: {
-    fontSize: 22,
-    color: '#3978C8',
-    marginBottom: 3,
-  },
-
-  textoActivo: {
-    fontSize: 11,
-    color: '#3978C8',
+  tituloModal: {
+    fontSize: 17,
     fontWeight: 'bold',
+    color: '#1F2937',
+    marginBottom: 8,
   },
-
+  etiquetaEstadoModal: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 6,
+    marginBottom: 14,
+  },
+  filaDetalle: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  etiquetaDetalle: {
+    fontSize: 12,
+    fontWeight: 'bold',
+    color: '#6B7280',
+  },
+  valorDetalle: {
+    fontSize: 12,
+    color: '#1F2937',
+    fontWeight: '600',
+  },
+  bloqueDescripcion: {
+    marginTop: 4,
+    marginBottom: 14,
+  },
+  textoDescripcion: {
+    fontSize: 12,
+    color: '#4B5563',
+    marginTop: 4,
+    lineHeight: 18,
+  },
+  botonesModal: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 10,
+    marginTop: 8,
+  },
+  botonCerrar: {
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    backgroundColor: '#F3F4F6',
+  },
+  textoCerrar: {
+    fontSize: 12,
+    fontWeight: 'bold',
+    color: '#374151',
+  },
+  botonCancelarSol: {
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    backgroundColor: '#EF4444',
+  },
+  textoCancelarSol: {
+    fontSize: 12,
+    fontWeight: 'bold',
+    color: '#FFFFFF',
+  },
 });

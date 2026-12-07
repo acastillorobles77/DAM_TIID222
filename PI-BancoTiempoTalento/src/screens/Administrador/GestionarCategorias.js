@@ -87,23 +87,6 @@ export default function GestionarCategorias() {
                             style={estilos.tarjetaCategoria}
                         >
 
-                            {/* Icono del Categoria */}
-                            <View
-                                style={[
-                                    estilos.iconoCategoria,
-                                    { backgroundColor: categoria.color },
-                                ]}
-                            >
-                                <Text
-                                    style={[
-                                        estilos.simboloCategoria,
-                                        { color: categoria.color_icono },
-                                    ]}
-                                >
-                                    {categoria.icono} {/* usaremos ionicons aquí */}
-                                </Text>
-                            </View>
-
                             {/* Información del Categoria */}
                             <View style={estilos.informacionCategoria}>
 

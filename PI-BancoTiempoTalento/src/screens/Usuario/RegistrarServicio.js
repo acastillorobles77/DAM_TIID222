@@ -1,5 +1,4 @@
-
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
@@ -8,559 +7,344 @@ import {
   StyleSheet,
   StatusBar,
   Pressable,
-  Modal,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import {
+  obtenerCategorias,
+  obtenerUsuarioActivoId,
+  registrarServicioUsuario,
+} from '../../bancoRepository';
+
+const categoriasBase = [
+  'Salud',
+  'Hogar',
+  'Idiomas',
+  'Tecnología',
+  'Deportes',
+  'Desarrollo Profesional',
+];
 
 export default function RegistrarServicio() {
+  const params = useLocalSearchParams();
+  const rawId = params.id ?? params.usuarioId ?? null;
+  const idParam = rawId && !Number.isNaN(Number(rawId)) ? Number(rawId) : null;
 
-  // Esta sección almacena la información que captura el usuario.
+  // Datos opcionales si se abrió con información de un servicio de referencia/contratación
+  const tituloReferencia = params.titulo ?? params.nombre ?? '';
+  const autorReferencia = params.autor ?? params.prestador ?? '';
+  const categoriaReferencia = params.categoria ?? '';
+  const duracionReferencia = params.duracion ?? '';
+  const costoReferencia = params.costo ?? '';
+  const descripcionReferencia = params.descripcion ?? '';
+
+  const tieneInfoReferencia = Boolean(
+    tituloReferencia || autorReferencia || descripcionReferencia
+  );
+
   const [nombre, setNombre] = useState('');
   const [descripcion, setDescripcion] = useState('');
-  const [categoria, setCategoria] = useState('');
-  const [duracion, setDuracion] = useState('1 hora');
+  const [creditosHora, setCreditosHora] = useState('1');
+  const [categoriaSeleccionada, setCategoriaSeleccionada] = useState('Tecnología');
+  const [categoriasOpciones, setCategoriasOpciones] = useState(categoriasBase);
+  const [guardando, setGuardando] = useState(false);
 
-  // Esta sección controla los selectores de categoría y duración.
-  const [mostrarCategorias, setMostrarCategorias] = useState(false);
-  const [mostrarDuraciones, setMostrarDuraciones] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      let activo = true;
+      const cargarCategorias = async () => {
+        const { categorias } = await obtenerCategorias();
+        if (!activo) return;
 
-  // Esta sección controla las ventanas emergentes.
-  const [mostrarConfirmacion, setMostrarConfirmacion] = useState(false);
-  const [mostrarExito, setMostrarExito] = useState(false);
+        const mapa = new Map();
+        categoriasBase.forEach((n) => mapa.set(n.trim().toLowerCase(), n));
 
-  // Opciones disponibles para seleccionar.
-  const categorias = [
-    'Deportes',
-    'Idiomas',
-    'Tecnología',
-    'Hogar',
-    'Salud',
-    'Desarrollo Profesional',
-  ];
+        if (Array.isArray(categorias)) {
+          categorias.forEach((c) => {
+            const limpio = (c?.nombre || '').trim();
+            if (limpio && !mapa.has(limpio.toLowerCase())) {
+              mapa.set(limpio.toLowerCase(), limpio);
+            }
+          });
+        }
 
-  const duraciones = [
-    '1 hora',
-    '2 horas',
-    '3 horas',
-  ];
+        const listaFinal = Array.from(mapa.values());
+        setCategoriasOpciones(listaFinal);
+        if (listaFinal.length > 0 && !listaFinal.includes(categoriaSeleccionada)) {
+          setCategoriaSeleccionada(listaFinal[0]);
+        }
+      };
 
-  // Esta función permite seleccionar una categoría.
-  const seleccionarCategoria = (opcion) => {
-    setCategoria(opcion);
-    setMostrarCategorias(false);
-  };
+      cargarCategorias();
+      return () => {
+        activo = false;
+      };
+    }, [categoriaSeleccionada])
+  );
 
-  // Esta función permite seleccionar la duración del servicio.
-  const seleccionarDuracion = (opcion) => {
-    setDuracion(opcion);
-    setMostrarDuraciones(false);
-  };
+  const handleGuardarServicio = async () => {
+    if (guardando) return;
 
-  // Esta función abre la confirmación del registro.
-  const prepararRegistro = () => {
-    setMostrarConfirmacion(true);
-  };
+    if (!nombre.trim()) {
+      Alert.alert('Campo obligatorio', 'Ingresa el nombre de tu servicio o habilidad.');
+      return;
+    }
 
-  // Esta función simula el registro del servicio.
-  const registrarServicio = () => {
-    setMostrarConfirmacion(false);
-    setMostrarExito(true);
-  };
+    const costoNum = parseFloat(String(creditosHora || '1').replace(/[^0-9.]/g, ''));
+    if (!costoNum || Number.isNaN(costoNum) || costoNum <= 0) {
+      Alert.alert('Dato inválido', 'Ingresa una cantidad válida de créditos por hora.');
+      return;
+    }
 
-  // Esta función cierra el aviso y limpia el formulario.
-  const finalizarRegistro = () => {
-    setMostrarExito(false);
-    setNombre('');
-    setDescripcion('');
-    setCategoria('');
-    setDuracion('1 hora');
+    setGuardando(true);
+    const idUsuario = idParam ?? (await obtenerUsuarioActivoId()) ?? 1;
+
+    const res = await registrarServicioUsuario(
+      nombre.trim(),
+      descripcion.trim(),
+      costoNum,
+      idUsuario,
+      categoriaSeleccionada
+    );
+
+    setGuardando(false);
+
+    if (!res.ok) {
+      Alert.alert('Error', res.error || 'No se pudo publicar el servicio.');
+      return;
+    }
+
+    Alert.alert(
+      'Servicio publicado',
+      `Se guardó "${nombre.trim()}" en la categoría "${categoriaSeleccionada}".`,
+      [
+        {
+          text: 'Aceptar',
+          onPress: () => router.back(),
+        },
+      ]
+    );
   };
 
   return (
-    <View style={estilos.contenedorPrincipal}>
+    <KeyboardAvoidingView
+      style={estilos.contenedor}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    >
       <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
-
       <ScrollView
-        style={estilos.contenido}
+        style={estilos.scroll}
+        contentContainerStyle={estilos.contenido}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
 
-        {/* Campo para el nombre del servicio */}
-        <View style={estilos.seccionCampo}>
-          <Text style={estilos.etiquetaCampo}>
-            Nombre del servicio
-          </Text>
+        <Text style={estilos.subtitulo}>
+          Publica un servicio para compartir tus conocimientos con la comunidad
+        </Text>
 
-          <TextInput
-            style={estilos.campoTexto}
-            placeholder="Ingresa el nombre del servicio"
-            placeholderTextColor="#999999"
-            value={nombre}
-            onChangeText={setNombre}
-          />
-        </View>
-
-        {/* Campo para la descripción */}
-        <View style={estilos.seccionCampo}>
-          <Text style={estilos.etiquetaCampo}>
-            Descripción
-          </Text>
-
-          <TextInput
-            style={estilos.campoDescripcion}
-            placeholder="Describe tu servicio..."
-            placeholderTextColor="#999999"
-            multiline={true}
-            textAlignVertical="top"
-            value={descripcion}
-            onChangeText={setDescripcion}
-          />
-        </View>
-
-        {/* Selector de categoría */}
-        <View style={estilos.seccionCampo}>
-          <Text style={estilos.etiquetaCampo}>
-            Categoría
-          </Text>
-
-          <Pressable
-            style={estilos.selector}
-            onPress={() => {
-              setMostrarCategorias(!mostrarCategorias);
-              setMostrarDuraciones(false);
-            }}
-          >
-            <Text style={estilos.iconoSelector}>▦</Text>
-
-            <Text
-              style={[
-                estilos.textoSelector,
-                !categoria && estilos.textoPlaceholder,
-              ]}
-            >
-              {categoria || 'Selecciona una categoría'}
+        {tieneInfoReferencia && (
+          <View style={estilos.tarjetaReferencia}>
+            <Text style={estilos.etiquetaReferencia}>
+              INFORMACIÓN DEL SERVICIO
             </Text>
+            {tituloReferencia ? (
+              <Text style={estilos.tituloReferencia}>
+                {String(tituloReferencia)}
+              </Text>
+            ) : null}
+            {autorReferencia ? (
+              <Text style={estilos.datoReferencia}>
+                👤 {String(autorReferencia)}
+              </Text>
+            ) : null}
+            {(categoriaReferencia || duracionReferencia) ? (
+              <Text style={estilos.datoReferencia}>
+                {categoriaReferencia ? `▦ ${String(categoriaReferencia)}` : ''}
+                {categoriaReferencia && duracionReferencia ? ' · ' : ''}
+                {duracionReferencia ? `◷ ${String(duracionReferencia)}` : ''}
+              </Text>
+            ) : null}
+            {costoReferencia ? (
+              <Text style={estilos.costoReferencia}>
+                {String(costoReferencia)}
+              </Text>
+            ) : null}
+            {descripcionReferencia ? (
+              <Text style={estilos.descReferencia}>
+                {String(descripcionReferencia)}
+              </Text>
+            ) : null}
+          </View>
+        )}
 
-            <Text style={estilos.flechaSelector}>
-              {mostrarCategorias ? '⌃' : '⌄'}
-            </Text>
-          </Pressable>
+        <Text style={estilos.etiqueta}>Nombre del servicio o habilidad</Text>
+        <TextInput
+          style={estilos.input}
+          placeholder="Ej. Clases de guitarra o Soporte en Excel"
+          placeholderTextColor="#9CA3AF"
+          value={nombre}
+          onChangeText={setNombre}
+        />
 
-          {mostrarCategorias && (
-            <View style={estilos.listaOpciones}>
-              {categorias.map((opcion, indice) => (
-                <Pressable
-                  key={indice}
-                  style={estilos.opcion}
-                  onPress={() => seleccionarCategoria(opcion)}
-                >
-                  <Text style={estilos.textoOpcion}>
-                    {opcion}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          )}
-        </View>
-
-        {/* Selector de duración */}
-        <View style={estilos.seccionCampo}>
-          <Text style={estilos.etiquetaCampo}>
-            Duración
-          </Text>
-
-          <Pressable
-            style={estilos.selector}
-            onPress={() => {
-              setMostrarDuraciones(!mostrarDuraciones);
-              setMostrarCategorias(false);
-            }}
-          >
-            <Text style={estilos.iconoSelector}>◷</Text>
-
-            <Text style={estilos.textoSelector}>
-              {duracion}
-            </Text>
-
-            <Text style={estilos.flechaSelector}>
-              {mostrarDuraciones ? '⌃' : '⌄'}
-            </Text>
-          </Pressable>
-
-          {mostrarDuraciones && (
-            <View style={estilos.listaOpciones}>
-              {duraciones.map((opcion, indice) => (
-                <Pressable
-                  key={indice}
-                  style={estilos.opcion}
-                  onPress={() => seleccionarDuracion(opcion)}
-                >
-                  <Text style={estilos.textoOpcion}>
-                    {opcion}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          )}
-        </View>
-
-        {/* Botón para iniciar el registro */}
-        <Pressable
-          style={estilos.botonRegistrar}
-          onPress={prepararRegistro}
+        <Text style={estilos.etiqueta}>Categoría</Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={estilos.chipsScroll}
+          contentContainerStyle={estilos.chipsContent}
         >
-          <Text style={estilos.textoBoton}>
-            Registrar servicio
+          {categoriasOpciones.map((cat) => {
+            const activa = cat.toLowerCase() === categoriaSeleccionada.toLowerCase();
+            return (
+              <Pressable
+                key={cat}
+                style={[estilos.chip, activa && estilos.chipActivo]}
+                onPress={() => setCategoriaSeleccionada(cat)}
+              >
+                <Text style={[estilos.chipTexto, activa && estilos.chipTextoActivo]}>
+                  {cat}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        <Text style={estilos.etiqueta}>Créditos por hora</Text>
+        <TextInput
+          style={estilos.input}
+          placeholder="1"
+          placeholderTextColor="#9CA3AF"
+          keyboardType="decimal-pad"
+          value={creditosHora}
+          onChangeText={setCreditosHora}
+        />
+
+        <Text style={estilos.etiqueta}>Descripción</Text>
+        <TextInput
+          style={[estilos.input, estilos.textArea]}
+          placeholder="Describe en qué consiste lo que vas a enseñar o apoyar..."
+          placeholderTextColor="#9CA3AF"
+          multiline
+          numberOfLines={4}
+          value={descripcion}
+          onChangeText={setDescripcion}
+        />
+
+        <Pressable
+          style={estilos.botonGuardar}
+          onPress={handleGuardarServicio}
+          disabled={guardando}
+        >
+          <Text style={estilos.textoBotonGuardar}>
+            {guardando ? 'Guardando...' : 'Publicar servicio'}
           </Text>
         </Pressable>
-
       </ScrollView>
-
-      {/* Ventana emergente de confirmación */}
-      <Modal
-        transparent={true}
-        visible={mostrarConfirmacion}
-        animationType="fade"
-        onRequestClose={() => setMostrarConfirmacion(false)}
-      >
-        <View style={estilos.fondoModal}>
-          <View style={estilos.contenedorModal}>
-
-            <View style={estilos.iconoPregunta}>
-              <Text style={estilos.simboloPregunta}>?</Text>
-            </View>
-
-            <Text style={estilos.tituloModal}>
-              ¿Deseas registrar este servicio?
-            </Text>
-
-            <Text style={estilos.mensajeModal}>
-              Verifica que la información del servicio
-              sea correcta antes de continuar.
-            </Text>
-
-            <View style={estilos.botonesModal}>
-
-              <Pressable
-                style={estilos.botonAceptar}
-                onPress={registrarServicio}
-              >
-                <Text style={estilos.textoBotonModal}>
-                  Sí
-                </Text>
-              </Pressable>
-
-              <Pressable
-                style={estilos.botonCancelar}
-                onPress={() => setMostrarConfirmacion(false)}
-              >
-                <Text style={estilos.textoCancelar}>
-                  No
-                </Text>
-              </Pressable>
-
-            </View>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Ventana emergente de registro exitoso */}
-      <Modal
-        transparent={true}
-        visible={mostrarExito}
-        animationType="fade"
-        onRequestClose={finalizarRegistro}
-      >
-        <View style={estilos.fondoModal}>
-          <View style={estilos.contenedorModal}>
-
-            <View style={estilos.iconoExito}>
-              <Text style={estilos.simboloExito}>✓</Text>
-            </View>
-
-            <Text style={estilos.tituloModal}>
-              Servicio registrado
-            </Text>
-
-            <Text style={estilos.mensajeModal}>
-              Tu servicio se ha registrado correctamente.
-            </Text>
-
-            <Pressable
-              style={estilos.botonAceptarCompleto}
-              onPress={finalizarRegistro}
-            >
-              <Text style={estilos.textoBotonModal}>
-                Aceptar
-              </Text>
-            </Pressable>
-
-          </View>
-        </View>
-      </Modal>
-
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
-// Esta sección contiene los estilos visuales de la pantalla.
 const estilos = StyleSheet.create({
-
-  contenedorPrincipal: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-  },
-
-  encabezado: {
-    height: 60,
+  contenedor: { flex: 1, backgroundColor: '#FFFFFF' },
+  scroll: { flex: 1 },
+  contenido: { padding: 20, paddingBottom: 36 },
+  headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F0F0F0',
-  },
-
-  flechaRegreso: {
-    fontSize: 30,
-    color: '#222222',
-  },
-
-  tituloPrincipal: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#222222',
-  },
-
-  espacioEncabezado: {
-    width: 25,
-  },
-
-  contenido: {
-    flex: 1,
-    paddingHorizontal: 18,
-    paddingTop: 12,
-  },
-
-  seccionCampo: {
-    width: '100%',
-    marginBottom: 18,
-  },
-
-  etiquetaCampo: {
-    fontSize: 13,
-    fontWeight: 'bold',
-    color: '#333333',
+    marginTop: 6,
     marginBottom: 8,
   },
-
-  campoTexto: {
-    width: '100%',
-    height: 43,
+  backButton: { padding: 6, marginRight: 10 },
+  backButtonText: { fontSize: 26, fontWeight: 'bold', color: '#1E3A8A' },
+  tituloHeader: { fontSize: 21, fontWeight: 'bold', color: '#1E3A8A' },
+  subtitulo: { fontSize: 13, color: '#6B7280', marginBottom: 18 },
+  tarjetaReferencia: {
+    backgroundColor: '#EFF6FF',
     borderWidth: 1,
-    borderColor: '#E5E5E5',
-    borderRadius: 7,
-    paddingHorizontal: 12,
-    fontSize: 13,
-    color: '#333333',
+    borderColor: '#BFDBFE',
+    borderRadius: 10,
+    padding: 14,
+    marginBottom: 16,
   },
-
-  campoDescripcion: {
-    width: '100%',
-    height: 105,
-    borderWidth: 1,
-    borderColor: '#E5E5E5',
-    borderRadius: 7,
-    paddingHorizontal: 12,
-    paddingTop: 11,
-    fontSize: 13,
-    color: '#333333',
-  },
-
-  selector: {
-    width: '100%',
-    height: 43,
-    borderWidth: 1,
-    borderColor: '#E5E5E5',
-    borderRadius: 7,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-  },
-
-  iconoSelector: {
-    fontSize: 17,
-    color: '#29945A',
-    marginRight: 12,
-  },
-
-  textoSelector: {
-    flex: 1,
-    fontSize: 13,
-    color: '#444444',
-  },
-
-  textoPlaceholder: {
-    color: '#999999',
-  },
-
-  flechaSelector: {
-    fontSize: 20,
-    color: '#777777',
-  },
-
-  listaOpciones: {
-    width: '100%',
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E5E5E5',
-    borderRadius: 7,
-    marginTop: 5,
-    overflow: 'hidden',
-  },
-
-  opcion: {
-    paddingVertical: 12,
-    paddingHorizontal: 13,
-    borderBottomWidth: 1,
-    borderBottomColor: '#EEEEEE',
-  },
-
-  textoOpcion: {
-    fontSize: 13,
-    color: '#444444',
-  },
-
-  botonRegistrar: {
-    width: '100%',
-    height: 45,
-    backgroundColor: '#1675E8',
-    borderRadius: 7,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: 8,
-    marginBottom: 25,
-  },
-
-  textoBoton: {
-    fontSize: 14,
+  etiquetaReferencia: {
+    fontSize: 10,
     fontWeight: 'bold',
-    color: '#FFFFFF',
+    color: '#1E3A8A',
+    marginBottom: 4,
   },
-
-  // Estilos de las ventanas emergentes.
-  fondoModal: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 35,
-  },
-
-  contenedorModal: {
-    width: '100%',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    padding: 20,
-    alignItems: 'center',
-  },
-
-  iconoPregunta: {
-    width: 58,
-    height: 58,
-    borderRadius: 30,
-    backgroundColor: '#E5F1FF',
-    borderWidth: 5,
-    borderColor: '#D1E6FF',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-
-  simboloPregunta: {
-    fontSize: 30,
+  tituloReferencia: {
+    fontSize: 15,
     fontWeight: 'bold',
-    color: '#2584D8',
+    color: '#1F2937',
+    marginBottom: 2,
   },
-
-  iconoExito: {
-    width: 58,
-    height: 58,
-    borderRadius: 30,
-    backgroundColor: '#E2F6E9',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-
-  simboloExito: {
-    fontSize: 35,
-    fontWeight: 'bold',
-    color: '#29945A',
-  },
-
-  tituloModal: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#222222',
-    textAlign: 'center',
-    marginBottom: 10,
-  },
-
-  mensajeModal: {
+  datoReferencia: {
     fontSize: 12,
-    color: '#777777',
-    textAlign: 'center',
-    lineHeight: 18,
-    marginBottom: 18,
+    color: '#4B5563',
+    marginTop: 2,
   },
-
-  botonesModal: {
-    width: '100%',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 10,
+  costoReferencia: {
+    fontSize: 12,
+    fontWeight: 'bold',
+    color: '#10B981',
+    marginTop: 4,
   },
-
-  botonAceptar: {
-    flex: 1,
-    height: 42,
-    backgroundColor: '#1675E8',
-    borderRadius: 6,
-    justifyContent: 'center',
-    alignItems: 'center',
+  descReferencia: {
+    fontSize: 12,
+    color: '#374151',
+    marginTop: 6,
+    lineHeight: 17,
   },
-
-  botonCancelar: {
-    flex: 1,
-    height: 42,
-    backgroundColor: '#FFFFFF',
+  etiqueta: {
+    fontSize: 12,
+    fontWeight: 'bold',
+    color: '#374151',
+    marginBottom: 6,
+    marginTop: 8,
+  },
+  input: {
+    backgroundColor: '#F9FAFB',
     borderWidth: 1,
-    borderColor: '#DDDDDD',
-    borderRadius: 6,
-    justifyContent: 'center',
+    borderColor: '#D1D5DB',
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    fontSize: 14,
+    color: '#1F2937',
+  },
+  textArea: {
+    minHeight: 96,
+    textAlignVertical: 'top',
+  },
+  chipsScroll: { marginVertical: 4 },
+  chipsContent: { gap: 8, paddingRight: 8 },
+  chip: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: '#F3F4F6',
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
+  },
+  chipActivo: {
+    backgroundColor: '#1E3A8A',
+    borderColor: '#1E3A8A',
+  },
+  chipTexto: { fontSize: 12, fontWeight: '600', color: '#374151' },
+  chipTextoActivo: { color: '#FFFFFF' },
+  botonGuardar: {
+    marginTop: 22,
+    backgroundColor: '#1E3A8A',
+    paddingVertical: 15,
+    borderRadius: 8,
     alignItems: 'center',
   },
-
-  botonAceptarCompleto: {
-    width: '100%',
-    height: 42,
-    backgroundColor: '#1675E8',
-    borderRadius: 6,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-
-  textoBotonModal: {
-    fontSize: 13,
-    fontWeight: 'bold',
+  textoBotonGuardar: {
     color: '#FFFFFF',
-  },
-
-  textoCancelar: {
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: 'bold',
-    color: '#555555',
   },
-
 });
