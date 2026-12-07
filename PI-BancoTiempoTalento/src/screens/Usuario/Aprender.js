@@ -1,5 +1,5 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import React, { useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
@@ -9,11 +9,47 @@ import {
   StatusBar,
   Pressable,
 } from 'react-native';
-import { obtenerUsuarioActivoId } from '../../bancoRepository';
+import {
+  obtenerCategorias,
+  obtenerCategoriasBD,
+  obtenerUsuarioActivoId,
+} from '../../bancoRepository';
+
+const estilosCategoriaVisual = [
+  { icono: '✚', color: '#EAF2FF', colorIcono: '#3978C8' },
+  { icono: '✿', color: '#E8F7ED', colorIcono: '#29945A' },
+  { icono: '文', color: '#F2EAFE', colorIcono: '#8254B9' },
+  { icono: '▣', color: '#EAF4FC', colorIcono: '#3785B9' },
+  { icono: '★', color: '#FEF3C7', colorIcono: '#D97706' },
+];
 
 export default function Aprender() {
   const params = useLocalSearchParams();
   const [busqueda, setBusqueda] = useState('');
+  const [categoriasBD, setCategoriasBD] = useState([]);
+
+  const cargarCategorias = useCallback(async () => {
+    const fetcher =
+      typeof obtenerCategoriasBD === 'function'
+        ? obtenerCategoriasBD
+        : obtenerCategorias;
+    const res = await fetcher();
+
+    if (!res?.error && Array.isArray(res?.categorias)) {
+      const limpias = res.categorias.filter(
+        (c) => c && String(c.nombre || '').trim().length > 0
+      );
+      setCategoriasBD(limpias);
+    } else {
+      setCategoriasBD([]);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      cargarCategorias();
+    }, [cargarCategorias])
+  );
 
   const obtenerIdActual = async () => {
     const desdeParams = params?.id ?? params?.usuarioId;
@@ -56,7 +92,7 @@ export default function Aprender() {
   const opciones = [
     {
       nombre: 'Explorar servicios',
-      descripcion: 'Encuentra servicios de otros usuarios',
+      descripcion: 'Encuentra servicios registrados por otros usuarios',
       icono: '⌕',
       color: '#EAF2FF',
       colorIcono: '#3978C8',
@@ -78,40 +114,6 @@ export default function Aprender() {
       colorIcono: '#D97706',
       onPress: irASolicitudesRecibidas,
     },
-  ];
-
-  const categorias = [
-    {
-      nombre: 'Salud',
-      icono: '✚',
-      color: '#EAF2FF',
-      colorIcono: '#3978C8',
-    },
-    {
-      nombre: 'Hogar',
-      icono: '✿',
-      color: '#E8F7ED',
-      colorIcono: '#29945A',
-    },
-    {
-      nombre: 'Idiomas',
-      icono: '文',
-      color: '#F2EAFE',
-      colorIcono: '#8254B9',
-    },
-    {
-      nombre: 'Tecnología',
-      icono: '▣',
-      color: '#EAF4FC',
-      colorIcono: '#3785B9',
-    },
-  ];
-
-  const secciones = [
-    'Deportes',
-    'Idiomas',
-    'Tecnología',
-    'Desarrollo Profesional',
   ];
 
   return (
@@ -176,7 +178,7 @@ export default function Aprender() {
           ))}
         </View>
 
-        {/* Categorías con desplazamiento horizontal */}
+        {/* Categorías desde la base de datos */}
         <View style={estilos.seccionCategorias}>
           <View style={estilos.encabezadoSeccion}>
             <Text style={estilos.tituloSeccion}>Categorías</Text>
@@ -185,61 +187,78 @@ export default function Aprender() {
             </Pressable>
           </View>
 
-          <ScrollView
-            horizontal={true}
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={estilos.contenedorCategorias}
-          >
-            {categorias.map((categoria, indice) => (
-              <Pressable
-                key={indice}
-                style={estilos.tarjetaCategoria}
-                onPress={() => irAExplorar(categoria.nombre, busqueda)}
-              >
-                <View
-                  style={[
-                    estilos.iconoCategoria,
-                    { backgroundColor: categoria.color },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      estilos.simboloCategoria,
-                      { color: categoria.colorIcono },
-                    ]}
+          {categoriasBD.length === 0 ? (
+            <Text style={estilos.textoVacio}>
+              No hay categorías registradas en la base de datos.
+            </Text>
+          ) : (
+            <ScrollView
+              horizontal={true}
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={estilos.contenedorCategorias}
+            >
+              {categoriasBD.map((categoria, indice) => {
+                const visual =
+                  estilosCategoriaVisual[indice % estilosCategoriaVisual.length];
+
+                return (
+                  <Pressable
+                    key={categoria.id_categoria ?? categoria.nombre ?? indice}
+                    style={estilos.tarjetaCategoria}
+                    onPress={() => irAExplorar(categoria.nombre, busqueda)}
                   >
-                    {categoria.icono}
-                  </Text>
-                </View>
+                    <View
+                      style={[
+                        estilos.iconoCategoria,
+                        { backgroundColor: visual.color },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          estilos.simboloCategoria,
+                          { color: visual.colorIcono },
+                        ]}
+                      >
+                        {visual.icono}
+                      </Text>
+                    </View>
 
-                <Text style={estilos.nombreCategoria}>
-                  {categoria.nombre}
-                </Text>
+                    <Text style={estilos.nombreCategoria} numberOfLines={2}>
+                      {categoria.nombre}
+                    </Text>
 
-                <Text style={estilos.flechaCategoria}>›</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
+                    <Text style={estilos.flechaCategoria}>›</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          )}
         </View>
 
-        {/* Secciones de conocimientos */}
+        {/* Secciones desde la base de datos */}
         <View style={estilos.seccionConocimientos}>
           <Text style={estilos.tituloSeccion}>Secciones</Text>
 
-          <View style={estilos.listaSecciones}>
-            {secciones.map((seccion, indice) => (
-              <Pressable
-                key={indice}
-                style={estilos.filaSeccion}
-                onPress={() => irAExplorar(seccion, busqueda)}
-              >
-                <Text style={estilos.nombreSeccion}>
-                  {seccion}
-                </Text>
-                <Text style={estilos.flechaCategoria}>›</Text>
-              </Pressable>
-            ))}
-          </View>
+          {categoriasBD.length === 0 ? (
+            <Text style={estilos.textoVacio}>
+              Aún no hay secciones disponibles.
+            </Text>
+          ) : (
+            <View style={estilos.listaSecciones}>
+              {categoriasBD.map((categoria, indice) => (
+                <Pressable
+                  key={categoria.id_categoria ?? categoria.nombre ?? indice}
+                  style={estilos.filaSeccion}
+                  onPress={() => irAExplorar(categoria.nombre, busqueda)}
+                >
+                  <Text style={estilos.nombreSeccion}>
+                    {categoria.nombre}
+                  </Text>
+                  <Text style={estilos.flechaCategoria}>›</Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
         </View>
       </ScrollView>
     </View>
@@ -251,32 +270,10 @@ const estilos = StyleSheet.create({
     flex: 1,
     backgroundColor: '#FFFFFF',
   },
-
-  encabezado: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 22,
-    paddingTop: 15,
-    paddingBottom: 15,
-  },
-
-  flechaRegreso: {
-    fontSize: 34,
-    color: '#222222',
-    marginRight: 15,
-  },
-
-  tituloPrincipal: {
-    fontSize: 23,
-    fontWeight: 'bold',
-    color: '#222222',
-  },
-
   contenido: {
     flex: 1,
     paddingHorizontal: 20,
   },
-
   contenedorBuscador: {
     height: 48,
     backgroundColor: '#F4F5F7',
@@ -287,24 +284,20 @@ const estilos = StyleSheet.create({
     marginTop: 10,
     marginBottom: 22,
   },
-
   iconoBuscar: {
     fontSize: 25,
     color: '#777777',
     marginRight: 10,
   },
-
   buscador: {
     flex: 1,
     fontSize: 14,
     color: '#333333',
   },
-
   seccionOpciones: {
     width: '100%',
     marginBottom: 28,
   },
-
   tarjetaOpcion: {
     width: '100%',
     minHeight: 82,
@@ -318,7 +311,6 @@ const estilos = StyleSheet.create({
     paddingVertical: 12,
     marginBottom: 10,
   },
-
   iconoOpcion: {
     width: 46,
     height: 46,
@@ -327,63 +319,57 @@ const estilos = StyleSheet.create({
     justifyContent: 'center',
     marginRight: 12,
   },
-
   simboloOpcion: {
     fontSize: 25,
     fontWeight: 'bold',
   },
-
   contenidoOpcion: {
     flex: 1,
   },
-
   nombreOpcion: {
     fontSize: 15,
     fontWeight: 'bold',
     color: '#333333',
     marginBottom: 4,
   },
-
   descripcionOpcion: {
     fontSize: 12,
     color: '#888888',
   },
-
   flechaOpcion: {
     fontSize: 25,
     color: '#999999',
     marginLeft: 5,
   },
-
   seccionCategorias: {
     width: '100%',
     marginBottom: 28,
   },
-
   encabezadoSeccion: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 15,
   },
-
   tituloSeccion: {
     fontSize: 19,
     fontWeight: 'bold',
     color: '#222222',
   },
-
   textoVerTodas: {
     fontSize: 13,
     color: '#3978C8',
   },
-
+  textoVacio: {
+    fontSize: 13,
+    color: '#888888',
+    paddingVertical: 6,
+  },
   contenedorCategorias: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingRight: 5,
   },
-
   tarjetaCategoria: {
     width: 175,
     minHeight: 100,
@@ -396,7 +382,6 @@ const estilos = StyleSheet.create({
     paddingHorizontal: 12,
     marginRight: 12,
   },
-
   iconoCategoria: {
     width: 43,
     height: 43,
@@ -405,34 +390,28 @@ const estilos = StyleSheet.create({
     alignItems: 'center',
     marginRight: 10,
   },
-
   simboloCategoria: {
     fontSize: 22,
     fontWeight: 'bold',
   },
-
   nombreCategoria: {
     flex: 1,
     fontSize: 14,
     fontWeight: '600',
     color: '#333333',
   },
-
   flechaCategoria: {
     fontSize: 22,
     color: '#999999',
   },
-
   seccionConocimientos: {
     width: '100%',
     marginBottom: 25,
   },
-
   listaSecciones: {
     width: '100%',
     flexDirection: 'column',
   },
-
   filaSeccion: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -440,51 +419,10 @@ const estilos = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#EEEEEE',
   },
-
   nombreSeccion: {
     flex: 1,
     fontSize: 15,
     color: '#555555',
     paddingVertical: 13,
-  },
-
-  barraInferior: {
-    height: 68,
-    borderTopWidth: 1,
-    borderTopColor: '#EEEEEE',
-    backgroundColor: '#FFFFFF',
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-  },
-
-  opcionNavegacion: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  iconoNavegacion: {
-    fontSize: 22,
-    color: '#999999',
-    marginBottom: 3,
-  },
-
-  textoNavegacion: {
-    fontSize: 11,
-    color: '#999999',
-  },
-
-  iconoActivo: {
-    fontSize: 22,
-    color: '#3978C8',
-    marginBottom: 3,
-  },
-
-  textoActivo: {
-    fontSize: 11,
-    color: '#3978C8',
-    fontWeight: 'bold',
   },
 });

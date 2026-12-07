@@ -67,6 +67,12 @@ export default function SolicitudesRecibidas() {
           onPress: async () => {
             const res = await actualizarEstadoSolicitud(idSolicitud, estadoDestino);
             if (res.ok) {
+              if (res.creditosGanados > 0) {
+                Alert.alert(
+                  '¡Solicitud aceptada!',
+                  `Se acreditaron +${res.creditosGanados} crédito(s) a tu cuenta.`
+                );
+              }
               await cargarSolicitudes();
             } else {
               Alert.alert('Error', res.error || 'No se pudo actualizar la solicitud.');

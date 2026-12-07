@@ -116,9 +116,6 @@ export default function HistorialSolicitudes() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.encabezado}>
-          <Pressable style={styles.botonVolver} onPress={() => router.back()}>
-            <Text style={styles.textoVolver}>‹</Text>
-          </Pressable>
           <Text style={styles.tituloPantalla}>Historial de solicitudes</Text>
         </View>
 

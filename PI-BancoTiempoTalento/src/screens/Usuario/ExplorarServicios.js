@@ -16,49 +16,6 @@ import {
   obtenerUsuarioPorId,
 } from '../../bancoRepository';
 
-const listaClasesBase = [
-  // Salud
-  { id: '17', categoria: 'Salud', titulo: 'Nutrición Básica', autor: 'Sofía Morales', duracion: '1 Hora', descripcion: 'Guía práctica para armar comidas balanceadas y mejorar tus hábitos diarios.', costo: '🪙 1 Credito', badge: '🥗' },
-  { id: '18', categoria: 'Salud', titulo: 'Primeros Auxilios', autor: 'Mario Soto', duracion: '1.5 Horas', descripcion: 'Acciones esenciales ante emergencias comunes en casa o el trabajo.', costo: '🪙 1 Credito', badge: '🩺' },
-
-  // Hogar
-  { id: '19', categoria: 'Hogar', titulo: 'Reparaciones en Casa', autor: 'Carlos Ruiz', duracion: '2 Horas', descripcion: 'Aprende a resolver detalles básicos de plomería, pintura y mantenimiento.', costo: '🪙 1 Credito', badge: '🛠️' },
-  { id: '20', categoria: 'Hogar', titulo: 'Organización y Limpieza', autor: 'Ana Torres', duracion: '1 Hora', descripcion: 'Métodos sencillos para mantener espacios ordenados y funcionales.', costo: '🪙 1 Credito', badge: '🏡' },
-
-  // Deportes
-  { id: '1', categoria: 'Deportes', titulo: 'Fútbol Soccer', autor: 'Luis Pérez', duracion: '2 Horas', descripcion: 'Aprende las diferentes alineaciones y tácticas para mejorar tu desempeño en la cancha.', costo: '🪙 1 Credito', badge: '⚽' },
-  { id: '2', categoria: 'Deportes', titulo: 'Entrenamiento', autor: 'Carlos Ruiz', duracion: '1.5 Horas', descripcion: 'Rutinas de acondicionamiento físico funcional y fuerza corporal.', costo: '🪙 1 Credito', badge: '💪' },
-  { id: '3', categoria: 'Deportes', titulo: 'Yoga y Estiramiento', autor: 'Ana Torres', duracion: '1 Hora', descripcion: 'Ejercicios de relajación, flexibilidad y respiración consciente.', costo: '🪙 1 Credito', badge: '🧘' },
-  { id: '4', categoria: 'Deportes', titulo: 'Natación Básica', autor: 'Mario Soto', duracion: '2 Horas', descripcion: 'Técnicas de respiración y estilos básicos en el agua.', costo: '🪙 1.5 Creditos', badge: '🏊' },
-
-  // Idiomas
-  { id: '5', categoria: 'Idiomas', titulo: 'Inglés B2', autor: 'Diana Gómez', duracion: '1.5 Horas', descripcion: 'Práctica de gramática avanzada, vocabulario y fluidez conversacional.', costo: '🪙 1 Credito', badge: '🇬🇧' },
-  { id: '6', categoria: 'Idiomas', titulo: 'Francés Básico', autor: 'Sofía Morales', duracion: '1 Hora', descripcion: 'Introducción al idioma francés, saludos y expresiones cotidianas.', costo: '🪙 1 Credito', badge: '🇫🇷' },
-  { id: '7', categoria: 'Idiomas', titulo: 'Conversación Inglés', autor: 'Kevin Smith', duracion: '1 Hora', descripcion: 'Debates y charlas dinámicas para perder el miedo a hablar en inglés.', costo: '🪙 1 Credito', badge: '💬' },
-  { id: '8', categoria: 'Idiomas', titulo: 'Japonés Inicial', autor: 'Akane Yuki', duracion: '2 Horas', descripcion: 'Aprende silabarios básicos (Hiragana/Katakana) y gramática elemental.', costo: '🪙 1.5 Creditos', badge: '🇯🇵' },
-
-  // Tecnología
-  { id: '9', categoria: 'Tecnología', titulo: 'React Native', autor: 'Aaron Ferrer', duracion: '2 Horas', descripcion: 'Maquetación de interfaces móviles limpias y responsivas con StyleSheet.', costo: '🪙 1 Credito', badge: '📱' },
-  { id: '10', categoria: 'Tecnología', titulo: 'Python Fundamentos', autor: 'Kevin Smith', duracion: '1.5 Horas', descripcion: 'Lógica de programación, variables, estructuras de control y funciones.', costo: '🪙 1 Credito', badge: '🐍' },
-  { id: '11', categoria: 'Tecnología', titulo: 'Bases de Datos SQL', autor: 'Berza López', duracion: '2 Horas', descripcion: 'Consultas multitabla, Joins, subconsultas y administración en MySQL.', costo: '🪙 1 Credito', badge: '🗄️' },
-  { id: '12', categoria: 'Tecnología', titulo: 'Diseño UI/UX Figma', autor: 'Diana Gómez', duracion: '1.5 Horas', descripcion: 'Creación de prototipos interactivos y wireframes profesionales.', costo: '🪙 1.5 Creditos', badge: '🎨' },
-
-  // Desarrollo Profesional
-  { id: '13', categoria: 'Desarrollo Profesional', titulo: 'Finanzas Personales', autor: 'Berza López', duracion: '1 Hora', descripcion: 'Estrategias de ahorro, control de gastos y presupuestos inteligentes.', costo: '🪙 1 Credito', badge: '💼' },
-  { id: '14', categoria: 'Desarrollo Profesional', titulo: 'Oratoria y Liderazgo', autor: 'Aaron Ferrer', duracion: '1.5 Horas', descripcion: 'Técnicas para hablar en público con seguridad y persuasión.', costo: '🪙 1 Credito', badge: '🎤' },
-  { id: '15', categoria: 'Desarrollo Profesional', titulo: 'Gestión de Proyectos', autor: 'Carlos Ruiz', duracion: '2 Horas', descripcion: 'Metodologías ágiles y tradicionales para la administración de equipos.', costo: '🪙 1 Credito', badge: '📊' },
-  { id: '16', categoria: 'Desarrollo Profesional', titulo: 'Excel Empresarial', autor: 'María López', duracion: '2 Horas', descripcion: 'Tablas dinámicas, fórmulas avanzadas y automatización básica.', costo: '🪙 1 Credito', badge: '📈' },
-];
-
-const categoriasBase = [
-  'Salud',
-  'Hogar',
-  'Idiomas',
-  'Tecnología',
-  'Deportes',
-  'Desarrollo Profesional',
-];
-
 export default function ExplorarServicios() {
   const params = useLocalSearchParams();
   const paramId = params.id ?? params.usuarioId ?? null;
@@ -108,8 +65,8 @@ export default function ExplorarServicios() {
           obtenerServiciosDisponiblesParaSolicitar(idActivo),
         ]);
         if (!activo) return;
-        if (Array.isArray(categorias)) setCategoriasBD(categorias);
-        if (Array.isArray(servicios)) setServiciosBD(servicios);
+        setCategoriasBD(Array.isArray(categorias) ? categorias : []);
+        setServiciosBD(Array.isArray(servicios) ? servicios : []);
       };
 
       cargarDatos();
@@ -119,99 +76,94 @@ export default function ExplorarServicios() {
     }, [paramId])
   );
 
-  const clasesCombinadas = useMemo(() => {
+  const serviciosReales = useMemo(() => {
     const idNum = usuarioId ? Number(usuarioId) : null;
     const nombreLimpio = nombreUsuarioActual.trim().toLowerCase();
-    const mapa = new Map();
 
-    listaClasesBase.forEach((c) => {
-      const autorClase = String(c.autor || '').trim().toLowerCase();
-      if (nombreLimpio && autorClase === nombreLimpio) return;
-      mapa.set(c.titulo.trim().toLowerCase(), c);
-    });
+    return serviciosBD
+      .filter((s) => {
+        const estadoLimpio = String(s?.estado || 'Aprobado').trim().toLowerCase();
+        if (estadoLimpio === 'eliminado') return false;
+        if (idNum && Number(s?.id_anunciante) === idNum) return false;
 
-    serviciosBD.forEach((s) => {
-      const estadoLimpio = String(s?.estado || 'Aprobado').trim().toLowerCase();
-      if (estadoLimpio === 'eliminado') return;
-      if (idNum && Number(s?.id_anunciante) === idNum) return;
+        const autorServicio = String(s?.autor || '').trim().toLowerCase();
+        if (nombreLimpio && autorServicio === nombreLimpio) return false;
 
-      const autorServicio = String(s?.autor || '').trim().toLowerCase();
-      if (nombreLimpio && autorServicio === nombreLimpio) return;
-
-      const titulo = String(s?.nombre || '').trim();
-      if (!titulo) return;
-      const clave = titulo.toLowerCase();
-      const costoNum = Number(s?.costo_creditos_hora) || 1;
-
-      mapa.set(clave, {
-        id: String(s.id_servicio),
-        idAnunciante: s.id_anunciante,
-        categoria: String(s.categoria || 'Tecnología'),
-        titulo,
-        autor: String(s.autor || 'Comunidad'),
-        duracion: `${costoNum} ${costoNum === 1 ? 'Hora' : 'Horas'}`,
-        descripcion: String(s.descripcion || 'Servicio disponible en la plataforma.'),
-        costo: `🪙 ${costoNum} ${costoNum === 1 ? 'Credito' : 'Creditos'}`,
-        badge: '📘',
+        const titulo = String(s?.nombre || '').trim();
+        return Boolean(titulo);
+      })
+      .map((s) => {
+        const titulo = String(s.nombre || '').trim();
+        const costoNum = Number(s?.costo_creditos_hora) || 1;
+        return {
+          id: String(s.id_servicio),
+          idAnunciante: s.id_anunciante,
+          categoria: String(s.categoria || 'General').trim(),
+          titulo,
+          autor: String(s.autor || 'Usuario').trim(),
+          duracion: `${costoNum} ${costoNum === 1 ? 'Hora' : 'Horas'}`,
+          descripcion: String(s.descripcion || 'Servicio registrado en la comunidad.'),
+          costo: `🪙 ${costoNum} ${costoNum === 1 ? 'Credito' : 'Creditos'}`,
+          badge: '📘',
+        };
       });
-    });
-
-    return Array.from(mapa.values()).filter((clase) => {
-      if (idNum && clase.idAnunciante !== undefined && Number(clase.idAnunciante) === idNum) {
-        return false;
-      }
-      if (nombreLimpio && String(clase.autor || '').trim().toLowerCase() === nombreLimpio) {
-        return false;
-      }
-      return true;
-    });
   }, [serviciosBD, usuarioId, nombreUsuarioActual]);
 
-  const mapaCategorias = new Map();
-  categoriasBase.forEach((nombre) => {
-    mapaCategorias.set(nombre.trim().toLowerCase(), nombre);
-  });
-  categoriasBD.forEach((fila) => {
-    const limpio = (fila?.nombre || '').trim();
-    if (!limpio) return;
-    const clave = limpio.toLowerCase();
-    if (!mapaCategorias.has(clave)) {
-      mapaCategorias.set(clave, limpio);
+  const categoriasSinTodas = useMemo(() => {
+    const mapaCategorias = new Map();
+
+    categoriasBD.forEach((fila) => {
+      const limpio = String(fila?.nombre || '').trim();
+      if (!limpio) return;
+      const clave = limpio.toLowerCase();
+      if (!mapaCategorias.has(clave)) {
+        mapaCategorias.set(clave, limpio);
+      }
+    });
+
+    serviciosReales.forEach((clase) => {
+      const limpio = String(clase?.categoria || '').trim();
+      if (!limpio) return;
+      const clave = limpio.toLowerCase();
+      if (!mapaCategorias.has(clave)) {
+        mapaCategorias.set(clave, limpio);
+      }
+    });
+
+    return Array.from(mapaCategorias.values());
+  }, [categoriasBD, serviciosReales]);
+
+  const categoriasDisponibles = useMemo(
+    () => ['Todas', ...categoriasSinTodas],
+    [categoriasSinTodas]
+  );
+
+  const clasesFiltradas = useMemo(() => {
+    return serviciosReales.filter((clase) => {
+      const coincideCategoria =
+        categoriaSeleccionada === 'Todas' ||
+        clase.categoria.toLowerCase() === categoriaSeleccionada.toLowerCase();
+
+      const texto = busqueda.trim().toLowerCase();
+      const coincideBusqueda =
+        !texto ||
+        clase.titulo.toLowerCase().includes(texto) ||
+        clase.autor.toLowerCase().includes(texto) ||
+        clase.categoria.toLowerCase().includes(texto);
+
+      return coincideCategoria && coincideBusqueda;
+    });
+  }, [serviciosReales, categoriaSeleccionada, busqueda]);
+
+  const categoriasAMostrar = useMemo(() => {
+    if (categoriaSeleccionada !== 'Todas') {
+      return categoriasSinTodas.filter(
+        (c) => c.toLowerCase() === categoriaSeleccionada.toLowerCase()
+      );
     }
-  });
-  clasesCombinadas.forEach((clase) => {
-    const limpio = String(clase?.categoria || '').trim();
-    if (!limpio) return;
-    const clave = limpio.toLowerCase();
-    if (!mapaCategorias.has(clave)) {
-      mapaCategorias.set(clave, limpio);
-    }
-  });
 
-  const categoriasSinTodas = Array.from(mapaCategorias.values());
-  const categoriasDisponibles = ['Todas', ...categoriasSinTodas];
-
-  const clasesFiltradas = clasesCombinadas.filter((clase) => {
-    const coincideCategoria =
-      categoriaSeleccionada === 'Todas' ||
-      clase.categoria.toLowerCase() === categoriaSeleccionada.toLowerCase();
-
-    const texto = busqueda.trim().toLowerCase();
-    const coincideBusqueda =
-      !texto ||
-      clase.titulo.toLowerCase().includes(texto) ||
-      clase.autor.toLowerCase().includes(texto) ||
-      clase.categoria.toLowerCase().includes(texto);
-
-    return coincideCategoria && coincideBusqueda;
-  });
-
-  const categoriasAMostrar =
-    categoriaSeleccionada === 'Todas'
-      ? categoriasSinTodas
-      : categoriasSinTodas.filter(
-          (c) => c.toLowerCase() === categoriaSeleccionada.toLowerCase()
-        );
+    return categoriasSinTodas;
+  }, [categoriaSeleccionada, categoriasSinTodas]);
 
   const handleSeleccionarClase = (item) => {
     router.push({
@@ -234,11 +186,10 @@ export default function ExplorarServicios() {
     <View style={styles.container}>
       <StatusBar style="dark" />
       <ScrollView contentContainerStyle={styles.scrollContent}>
-
         <Text style={styles.subtitulo}>
           {categoriaSeleccionada === 'Todas'
-            ? 'Explora las clases y conocimientos disponibles para aprender'
-            : `Clases disponibles en ${categoriaSeleccionada}`}
+            ? 'Explora los servicios registrados por otros usuarios'
+            : `Servicios disponibles en ${categoriaSeleccionada}`}
         </Text>
 
         <ScrollView
@@ -266,84 +217,82 @@ export default function ExplorarServicios() {
 
         <TextInput
           style={styles.searchInput}
-          placeholder="🔍 Buscar habilidades, clases o profesores..."
+          placeholder="🔍 Buscar servicios, habilidades o usuarios..."
           placeholderTextColor="#9CA3AF"
           value={busqueda}
           onChangeText={setBusqueda}
         />
 
-        {clasesFiltradas.length === 0 && (
+        {categoriasAMostrar.length === 0 ? (
           <View style={styles.noResultsContainer}>
             <Text style={styles.noResultsText}>
-              {busqueda
-                ? `No se encontraron resultados en "${categoriaSeleccionada}" para "${busqueda}"`
-                : `Aún no hay clases registradas en "${categoriaSeleccionada}".`}
+              No hay categorías registradas en la base de datos.
             </Text>
           </View>
-        )}
+        ) : (
+          categoriasAMostrar.map((nombreCat) => {
+            const itemsCategoria = clasesFiltradas.filter(
+              (c) => c.categoria.toLowerCase() === nombreCat.toLowerCase()
+            );
 
-        {categoriasAMostrar.map((nombreCat) => {
-          const itemsCategoria = clasesFiltradas.filter(
-            (c) => c.categoria.toLowerCase() === nombreCat.toLowerCase()
-          );
+            const estaEnfocada =
+              categoriaSeleccionada.toLowerCase() === nombreCat.toLowerCase();
 
-          const estaEnfocada =
-            categoriaSeleccionada.toLowerCase() === nombreCat.toLowerCase();
-
-          if (itemsCategoria.length === 0 && !estaEnfocada) return null;
-
-          return (
-            <View key={nombreCat} style={styles.bloqueCategoria}>
-              <View style={styles.categoriaHeader}>
-                <Text style={styles.categoriaTitulo}>{nombreCat}</Text>
-                <Pressable
-                  onPress={() =>
-                    setCategoriaSeleccionada(estaEnfocada ? 'Todas' : nombreCat)
-                  }
-                >
-                  <Text style={styles.enlaceCategoria}>
-                    {estaEnfocada ? 'Ver todas' : 'Entrar →'}
-                  </Text>
-                </Pressable>
-              </View>
-
-              {itemsCategoria.length === 0 ? (
-                <View style={styles.vacioCategoriaBox}>
-                  <Text style={styles.vacioCategoriaTexto}>
-                    Próximamente habrá servicios en {nombreCat}.
-                  </Text>
+            return (
+              <View key={nombreCat} style={styles.bloqueCategoria}>
+                <View style={styles.categoriaHeader}>
+                  <Text style={styles.categoriaTitulo}>{nombreCat}</Text>
+                  <Pressable
+                    onPress={() =>
+                      setCategoriaSeleccionada(estaEnfocada ? 'Todas' : nombreCat)
+                    }
+                  >
+                    <Text style={styles.enlaceCategoria}>
+                      {estaEnfocada ? 'Ver todas' : 'Entrar →'}
+                    </Text>
+                  </Pressable>
                 </View>
-              ) : (
-                <ScrollView
-                  horizontal={!estaEnfocada}
-                  showsHorizontalScrollIndicator={false}
-                  style={styles.horizontalScroll}
-                  contentContainerStyle={
-                    estaEnfocada ? styles.gridEnfocada : undefined
-                  }
-                >
-                  {itemsCategoria.map((item) => (
-                    <Pressable
-                      key={`${item.id}-${item.titulo}`}
-                      style={[
-                        styles.servicioCard,
-                        estaEnfocada && styles.servicioCardEnfocada,
-                      ]}
-                      onPress={() => handleSeleccionarClase(item)}
-                    >
-                      <View style={styles.servThumb}>
-                        <Text style={styles.servBadge}>{item.badge || '📘'}</Text>
-                      </View>
-                      <Text style={styles.servTitulo}>{item.titulo}</Text>
-                      <Text style={styles.servAutor}>👤 {item.autor}</Text>
-                      <Text style={styles.servCosto}>{item.costo}</Text>
-                    </Pressable>
-                  ))}
-                </ScrollView>
-              )}
-            </View>
-          );
-        })}
+
+                {itemsCategoria.length === 0 ? (
+                  <View style={styles.vacioCategoriaBox}>
+                    <Text style={styles.vacioCategoriaTexto}>
+                      {busqueda
+                        ? `Sin coincidencias en ${nombreCat} para "${busqueda}".`
+                        : `Aún no hay servicios registrados en ${nombreCat}.`}
+                    </Text>
+                  </View>
+                ) : (
+                  <ScrollView
+                    horizontal={!estaEnfocada}
+                    showsHorizontalScrollIndicator={false}
+                    style={styles.horizontalScroll}
+                    contentContainerStyle={
+                      estaEnfocada ? styles.gridEnfocada : undefined
+                    }
+                  >
+                    {itemsCategoria.map((item) => (
+                      <Pressable
+                        key={`${item.id}-${item.titulo}`}
+                        style={[
+                          styles.servicioCard,
+                          estaEnfocada && styles.servicioCardEnfocada,
+                        ]}
+                        onPress={() => handleSeleccionarClase(item)}
+                      >
+                        <View style={styles.servThumb}>
+                          <Text style={styles.servBadge}>{item.badge || '📘'}</Text>
+                        </View>
+                        <Text style={styles.servTitulo}>{item.titulo}</Text>
+                        <Text style={styles.servAutor}>👤 {item.autor}</Text>
+                        <Text style={styles.servCosto}>{item.costo}</Text>
+                      </Pressable>
+                    ))}
+                  </ScrollView>
+                )}
+              </View>
+            );
+          })
+        )}
       </ScrollView>
     </View>
   );
@@ -352,15 +301,6 @@ export default function ExplorarServicios() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F3F4F6' },
   scrollContent: { padding: 20, paddingBottom: 36 },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 8,
-    marginTop: 6,
-  },
-  backButton: { padding: 6, marginRight: 12 },
-  backButtonText: { fontSize: 26, fontWeight: 'bold', color: '#1E3A8A' },
-  tituloHeader: { fontSize: 22, fontWeight: 'bold', color: '#1E3A8A' },
   subtitulo: { fontSize: 13, color: '#6B7280', marginBottom: 14 },
   chipsScroll: { marginBottom: 14 },
   chipsContent: { paddingRight: 10, gap: 8 },
