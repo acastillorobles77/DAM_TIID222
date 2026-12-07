@@ -15,39 +15,6 @@ export default function Aprender() {
   const params = useLocalSearchParams();
   const [busqueda, setBusqueda] = useState('');
 
-  const opciones = [
-    {
-      nombre: 'Explorar servicios',
-      descripcion: 'Encuentra servicios de otros usuarios',
-      icono: '⌕',
-      color: '#EAF2FF',
-      colorIcono: '#3978C8',
-      ruta: '/explorarservicios',
-    },
-    {
-      nombre: 'Administrar mis servicios',
-      descripcion: 'Gestiona los servicios que ofreces',
-      icono: '▤',
-      color: '#E8F7ED',
-      colorIcono: '#29945A',
-      ruta: '/administrarservicios',
-    },
-  ];
-
-  const categorias = [
-    { nombre: 'Salud', icono: '✚', color: '#EAF2FF', colorIcono: '#3978C8' },
-    { nombre: 'Hogar', icono: '✿', color: '#E8F7ED', colorIcono: '#29945A' },
-    { nombre: 'Idiomas', icono: '文', color: '#F2EAFE', colorIcono: '#8254B9' },
-    { nombre: 'Tecnología', icono: '▣', color: '#EAF4FC', colorIcono: '#3785B9' },
-  ];
-
-  const secciones = [
-    'Deportes',
-    'Idiomas',
-    'Tecnología',
-    'Desarrollo Profesional',
-  ];
-
   const obtenerIdActual = async () => {
     const desdeParams = params?.id ?? params?.usuarioId;
     if (desdeParams) return String(desdeParams);
@@ -78,6 +45,75 @@ export default function Aprender() {
     });
   };
 
+  const irASolicitudesRecibidas = async () => {
+    const idActual = await obtenerIdActual();
+    router.push({
+      pathname: '/solicitudesrecibidas',
+      params: idActual ? { id: idActual } : {},
+    });
+  };
+
+  const opciones = [
+    {
+      nombre: 'Explorar servicios',
+      descripcion: 'Encuentra servicios de otros usuarios',
+      icono: '⌕',
+      color: '#EAF2FF',
+      colorIcono: '#3978C8',
+      onPress: () => irAExplorar(null, busqueda),
+    },
+    {
+      nombre: 'Administrar mis servicios',
+      descripcion: 'Gestiona los servicios que ofreces',
+      icono: '▤',
+      color: '#E8F7ED',
+      colorIcono: '#29945A',
+      onPress: irAAdministrar,
+    },
+    {
+      nombre: 'Solicitudes recibidas',
+      descripcion: 'Revisa quién ha solicitado tus servicios',
+      icono: '✉',
+      color: '#FEF3C7',
+      colorIcono: '#D97706',
+      onPress: irASolicitudesRecibidas,
+    },
+  ];
+
+  const categorias = [
+    {
+      nombre: 'Salud',
+      icono: '✚',
+      color: '#EAF2FF',
+      colorIcono: '#3978C8',
+    },
+    {
+      nombre: 'Hogar',
+      icono: '✿',
+      color: '#E8F7ED',
+      colorIcono: '#29945A',
+    },
+    {
+      nombre: 'Idiomas',
+      icono: '文',
+      color: '#F2EAFE',
+      colorIcono: '#8254B9',
+    },
+    {
+      nombre: 'Tecnología',
+      icono: '▣',
+      color: '#EAF4FC',
+      colorIcono: '#3785B9',
+    },
+  ];
+
+  const secciones = [
+    'Deportes',
+    'Idiomas',
+    'Tecnología',
+    'Desarrollo Profesional',
+  ];
+
   return (
     <View style={estilos.contenedorPrincipal}>
       <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
@@ -107,11 +143,7 @@ export default function Aprender() {
             <Pressable
               key={indice}
               style={estilos.tarjetaOpcion}
-              onPress={() =>
-                opcion.ruta === '/explorarservicios'
-                  ? irAExplorar(null, busqueda)
-                  : irAAdministrar()
-              }
+              onPress={opcion.onPress}
             >
               <View
                 style={[
@@ -214,7 +246,6 @@ export default function Aprender() {
   );
 }
 
-// Esta sección contiene los estilos visuales de la pantalla.
 const estilos = StyleSheet.create({
   contenedorPrincipal: {
     flex: 1,
@@ -269,7 +300,6 @@ const estilos = StyleSheet.create({
     color: '#333333',
   },
 
-  // Opciones principales de la pantalla.
   seccionOpciones: {
     width: '100%',
     marginBottom: 28,
@@ -325,7 +355,6 @@ const estilos = StyleSheet.create({
     marginLeft: 5,
   },
 
-  // Categorías en una fila horizontal desplazable.
   seccionCategorias: {
     width: '100%',
     marginBottom: 28,
@@ -394,7 +423,6 @@ const estilos = StyleSheet.create({
     color: '#999999',
   },
 
-  // Secciones de conocimientos.
   seccionConocimientos: {
     width: '100%',
     marginBottom: 25,
@@ -420,7 +448,6 @@ const estilos = StyleSheet.create({
     paddingVertical: 13,
   },
 
-  // Barra inferior.
   barraInferior: {
     height: 68,
     borderTopWidth: 1,

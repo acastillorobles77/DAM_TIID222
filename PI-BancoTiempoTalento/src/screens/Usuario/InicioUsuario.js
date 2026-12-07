@@ -12,53 +12,19 @@ import {
   Alert,
   BackHandler,
 } from 'react-native';
-import { obtenerUsuarioPorId } from '../../bancoRepository';
+import {
+  obtenerUsuarioPorId,
+  obtenerUsuariosMejorValorados,
+} from '../../bancoRepository';
 
-// 3 servicios destacados tomados de los servicios/clases ya disponibles en la app
-const serviciosDestacados = [
-  {
-    id: '9',
-    titulo: 'React Native',
-    autor: 'Aaron Ferrer',
-    categoria: 'Tecnología',
-    duracion: '2 Horas',
-    descripcion: 'Maquetación de interfaces móviles limpias y responsivas con StyleSheet.',
-    costo: '🪙 1 Credito',
-    etiquetaDuracion: '1 crédito / hora',
-    icono: '💻',
-    fondoIcono: '#F0ECFA',
-  },
-  {
-    id: '1',
-    titulo: 'Fútbol Soccer',
-    autor: 'Luis Pérez',
-    categoria: 'Deportes',
-    duracion: '2 Horas',
-    descripcion: 'Aprende las diferentes alineaciones y tácticas para mejorar tu desempeño en la cancha.',
-    costo: '🪙 1 Credito',
-    etiquetaDuracion: '1 crédito / hora',
-    icono: '⚽',
-    fondoIcono: '#EAF6EF',
-  },
-  {
-    id: '5',
-    titulo: 'Inglés B2',
-    autor: 'Diana Gómez',
-    categoria: 'Idiomas',
-    duracion: '1.5 Horas',
-    descripcion: 'Práctica de gramática avanzada, vocabulario y fluidez conversacional.',
-    costo: '🪙 1 Credito',
-    etiquetaDuracion: '1 crédito / hora',
-    icono: '文',
-    fondoIcono: '#FCECEF',
-  },
-];
+const fondosAvatar = ['#F0ECFA', '#EAF6EF', '#FCECEF', '#EAF2FF', '#FFF1DF'];
 
 export default function InicioUsuario() {
   const { id } = useLocalSearchParams();
   const [nombre, setNombre] = useState("");
   const [creditos, setCreditos] = useState(0);
   const [busqueda, setBusqueda] = useState("");
+  const [mejorValorados, setMejorValorados] = useState([]);
 
   const confirmarCerrarSesion = useCallback(() => {
     Alert.alert("Advertencia", "¿Deseas cerrar sesión?", [
@@ -69,27 +35,41 @@ export default function InicioUsuario() {
 
   useFocusEffect(
     useCallback(() => {
-      const cargarUsuario = async () => {
-        const resultado = await obtenerUsuarioPorId(id);
-        const usuario = resultado.usuario;
-        if (!usuario) {
-          Alert.alert("Problema con el usuario", resultado.error, [{ text: 'Aceptar' }]);
+      let activo = true;
+
+      const cargarDatos = async () => {
+        if (id) {
+          const resultado = await obtenerUsuarioPorId(id);
+          if (!activo) return;
+          const usuario = resultado.usuario;
+          if (!usuario) {
+            Alert.alert("Problema con el usuario", resultado.error, [{ text: 'Aceptar' }]);
+          } else {
+            setNombre(usuario.nombre_completo);
+            setCreditos(usuario.creditos);
+          }
+        }
+
+        const resTop = await obtenerUsuariosMejorValorados(5);
+        if (!activo) return;
+        if (!resTop.error && Array.isArray(resTop.usuarios)) {
+          setMejorValorados(resTop.usuarios);
         } else {
-          setNombre(usuario.nombre_completo);
-          setCreditos(usuario.creditos);
+          setMejorValorados([]);
         }
       };
 
-      if (id) {
-        cargarUsuario();
-      }
+      cargarDatos();
 
       const sub = BackHandler.addEventListener("hardwareBackPress", () => {
         confirmarCerrarSesion();
         return true;
       });
 
-      return () => sub.remove();
+      return () => {
+        activo = false;
+        sub.remove();
+      };
     }, [id, confirmarCerrarSesion])
   );
 
@@ -113,18 +93,15 @@ export default function InicioUsuario() {
     });
   };
 
-  const interactuarConServicio = (servicio) => {
+  const verCalificacionesUsuario = (usuarioTop) => {
     router.push({
-      pathname: "/contratarservicio",
+      pathname: "/calificarservicio",
       params: {
-        idServicio: String(servicio.id),
+        idEvaluado: usuarioTop?.id_usuario ? String(usuarioTop.id_usuario) : "",
         usuarioId: id ? String(id) : "",
-        titulo: servicio.titulo,
-        categoria: servicio.categoria,
-        duracion: servicio.duracion,
-        descripcion: servicio.descripcion,
-        autor: servicio.autor,
-        costo: servicio.costo,
+        titulo: usuarioTop?.especialidad || "Servicio",
+        categoria: usuarioTop?.especialidad || "General",
+        autor: usuarioTop?.nombre || "Usuario prestador",
       },
     });
   };
@@ -268,52 +245,70 @@ export default function InicioUsuario() {
           </View>
         </View>
 
-        {/* SERVICIOS DESTACADOS */}
+        {/* USUARIOS MEJOR VALORADOS */}
         <View style={estilos.seccionServicios}>
           <View style={estilos.encabezadoServicios}>
             <Text style={estilos.tituloSeccion}>
-              Servicios destacados
+              Usuarios mejor valorados
             </Text>
 
             <Pressable onPress={() => irAExplorarTodos(busqueda)}>
               <Text style={estilos.verTodos}>
-                Ver todos ›
+                Explorar ›
               </Text>
             </Pressable>
           </View>
 
-          <View style={estilos.contenedorServicios}>
-            {serviciosDestacados.map((servicio) => (
-              <Pressable
-                key={servicio.id}
-                style={estilos.tarjetaServicio}
-                onPress={() => interactuarConServicio(servicio)}
-              >
-                <View
-                  style={[
-                    estilos.iconoServicioBase,
-                    { backgroundColor: servicio.fondoIcono },
-                  ]}
-                >
-                  <Text style={estilos.simboloServicio}>
-                    {servicio.icono}
-                  </Text>
-                </View>
+          {mejorValorados.length === 0 ? (
+            <View style={estilos.tarjetaVaciaTop}>
+              <Text style={estilos.textoVacioTop}>
+                Aún no hay usuarios con calificaciones registradas.
+              </Text>
+            </View>
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={estilos.contenedorServiciosHorizontal}
+            >
+              {mejorValorados.map((usuarioTop, index) => {
+                const inicial = String(usuarioTop.nombre || 'U').charAt(0).toUpperCase();
+                const fondo = fondosAvatar[index % fondosAvatar.length];
+                const promedioNum = Number(usuarioTop.promedio || 0).toFixed(1);
 
-                <Text style={estilos.nombreServicio} numberOfLines={2}>
-                  {servicio.titulo}
-                </Text>
+                return (
+                  <Pressable
+                    key={usuarioTop.id_usuario}
+                    style={estilos.tarjetaServicioHorizontal}
+                    onPress={() => verCalificacionesUsuario(usuarioTop)}
+                  >
+                    <View
+                      style={[
+                        estilos.iconoServicioBase,
+                        { backgroundColor: fondo },
+                      ]}
+                    >
+                      <Text style={estilos.inicialAvatar}>
+                        {inicial}
+                      </Text>
+                    </View>
 
-                <Text style={estilos.datoServicio} numberOfLines={1}>
-                  ◉  {servicio.categoria}
-                </Text>
+                    <Text style={estilos.nombreServicio} numberOfLines={2}>
+                      {usuarioTop.nombre}
+                    </Text>
 
-                <Text style={estilos.datoServicio} numberOfLines={1}>
-                  ◷  {servicio.etiquetaDuracion}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
+                    <Text style={estilos.datoServicio} numberOfLines={1}>
+                      ◉  {usuarioTop.especialidad || 'General'}
+                    </Text>
+
+                    <Text style={estilos.puntajeTop} numberOfLines={1}>
+                      ★  {promedioNum} ({usuarioTop.total_resenas})
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          )}
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -455,10 +450,6 @@ const estilos = StyleSheet.create({
     color: '#555555',
     marginLeft: 6,
   },
-  flechaCreditos: {
-    fontSize: 27,
-    color: '#888888',
-  },
   seccionAcciones: {
     marginBottom: 22,
   },
@@ -565,13 +556,12 @@ const estilos = StyleSheet.create({
     color: '#2165E8',
     fontWeight: 'bold',
   },
-  contenedorServicios: {
-    flexDirection: 'row',
+  contenedorServiciosHorizontal: {
     gap: 8,
+    paddingRight: 4,
   },
-  tarjetaServicio: {
-    flex: 1,
-    minWidth: 0,
+  tarjetaServicioHorizontal: {
+    width: 126,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#E9EBEF',
@@ -585,8 +575,10 @@ const estilos = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 7,
   },
-  simboloServicio: {
-    fontSize: 25,
+  inicialAvatar: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#1F2937',
   },
   nombreServicio: {
     fontSize: 10,
@@ -599,5 +591,24 @@ const estilos = StyleSheet.create({
     fontSize: 8,
     color: '#777777',
     marginTop: 4,
+  },
+  puntajeTop: {
+    fontSize: 9,
+    fontWeight: 'bold',
+    color: '#D97706',
+    marginTop: 5,
+  },
+  tarjetaVaciaTop: {
+    backgroundColor: '#F8F9FB',
+    borderWidth: 1,
+    borderColor: '#E9EBEF',
+    borderRadius: 9,
+    padding: 14,
+    alignItems: 'center',
+  },
+  textoVacioTop: {
+    fontSize: 11,
+    color: '#777777',
+    textAlign: 'center',
   },
 });
