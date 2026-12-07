@@ -5,6 +5,8 @@ import {
   ScrollView,
   StyleSheet,
   StatusBar,
+  TouchableOpacity,
+  Modal,
 } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { obtenerEstadisticasSistema } from '../../bancoRepository';
@@ -112,6 +114,9 @@ export default function EstadisticasSistema() {
   const [usuariosRegistrados, setUsuariosRegistrados] = useState([]);
   const [categorias, setCategorias] = useState([]);
   const [usuariosMejorValorados, setUsuariosMejorValorados] = useState([]);
+
+  // Estado para abrir o cerrar la ventana del reporte
+  const [mostrarReporte, setMostrarReporte] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -372,10 +377,133 @@ export default function EstadisticasSistema() {
           )}
         </View>
 
+        {/* Botón para abrir la ventana del reporte */}
+        <TouchableOpacity
+          style={estilos.botonReporte}
+          onPress={() => setMostrarReporte(true)}
+        >
+          <Text style={estilos.textoBotonReporte}>
+            Generar reporte
+          </Text>
+        </TouchableOpacity>
+
         <Text style={estilos.notaDatos}>
           Datos obtenidos de la base de datos del sistema.
         </Text>
       </ScrollView>
+
+      {/* Ventana del reporte con el desglose */}
+      <Modal
+        visible={mostrarReporte}
+        transparent={true}
+        animationType="fade"
+      >
+        <View style={estilos.fondoModal}>
+          <View style={estilos.ventanaModal}>
+            <Text style={estilos.tituloModal}>
+              Reporte General del Sistema
+            </Text>
+
+            <ScrollView showsVerticalScrollIndicator={false}>
+              {/* Resumen general */}
+              <View style={estilos.seccionModal}>
+                <Text style={estilos.subtituloModal}>
+                  Resumen general
+                </Text>
+
+                <View style={estilos.filaModal}>
+                  <Text style={estilos.etiquetaModal}>Usuarios activos:</Text>
+                  <Text style={estilos.valorModal}>{totalUsuarios}</Text>
+                </View>
+
+                <View style={estilos.filaModal}>
+                  <Text style={estilos.etiquetaModal}>Servicios activos:</Text>
+                  <Text style={estilos.valorModal}>{serviciosAprobados}</Text>
+                </View>
+
+                <View style={estilos.filaModal}>
+                  <Text style={estilos.etiquetaModal}>Servicios pendientes:</Text>
+                  <Text style={estilos.valorModal}>{serviciosPendientes}</Text>
+                </View>
+
+                <View style={estilos.filaModal}>
+                  <Text style={estilos.etiquetaModal}>Intercambios realizados:</Text>
+                  <Text style={estilos.valorModal}>{totalIntercambios}</Text>
+                </View>
+
+                <View style={estilos.filaModal}>
+                  <Text style={estilos.etiquetaModal}>Créditos movidos:</Text>
+                  <Text style={estilos.valorModal}>{creditosIntercambiados}</Text>
+                </View>
+              </View>
+
+              {/* Usuarios por mes */}
+              <View style={estilos.seccionModal}>
+                <Text style={estilos.subtituloModal}>
+                  Usuarios registrados por mes
+                </Text>
+
+                {usuariosRegistrados.length === 0 ? (
+                  <Text style={estilos.textoSinDatos}>Sin registros.</Text>
+                ) : (
+                  usuariosRegistrados.map((item, indice) => (
+                    <View key={indice} style={estilos.filaModal}>
+                      <Text style={estilos.etiquetaModal}>{item.mes}:</Text>
+                      <Text style={estilos.valorModal}>{item.cantidad}</Text>
+                    </View>
+                  ))
+                )}
+              </View>
+
+              {/* Categorías */}
+              <View style={estilos.seccionModal}>
+                <Text style={estilos.subtituloModal}>
+                  Demanda por categoría
+                </Text>
+
+                {categorias.length === 0 ? (
+                  <Text style={estilos.textoSinDatos}>Sin categorías.</Text>
+                ) : (
+                  categorias.map((categoria) => (
+                    <View key={categoria.id} style={estilos.filaModal}>
+                      <Text style={estilos.etiquetaModal}>{categoria.nombre}:</Text>
+                      <Text style={estilos.valorModal}>{categoria.porcentaje}%</Text>
+                    </View>
+                  ))
+                )}
+              </View>
+
+              {/* Usuarios mejor valorados */}
+              <View style={estilos.seccionModal}>
+                <Text style={estilos.subtituloModal}>
+                  Usuarios mejor valorados
+                </Text>
+
+                {usuariosMejorValorados.length === 0 ? (
+                  <Text style={estilos.textoSinDatos}>Sin calificaciones.</Text>
+                ) : (
+                  usuariosMejorValorados.map((usuario) => (
+                    <View key={usuario.id} style={estilos.filaModal}>
+                      <Text style={estilos.etiquetaModal}>{usuario.nombre}:</Text>
+                      <Text style={estilos.valorModal}>★ {usuario.calificacion}</Text>
+                    </View>
+                  ))
+                )}
+              </View>
+            </ScrollView>
+
+            {/* Botón para cerrar la ventana */}
+            <TouchableOpacity
+              style={estilos.botonCerrar}
+              onPress={() => setMostrarReporte(false)}
+            >
+              <Text style={estilos.textoBotonReporte}>
+                Cerrar
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -751,10 +879,89 @@ const estilos = StyleSheet.create({
     color: '#D99B36',
   },
 
+  // Botón para generar el reporte.
+  botonReporte: {
+    backgroundColor: '#3978C8',
+    borderRadius: 11,
+    paddingVertical: 13,
+    alignItems: 'center',
+    marginTop: 14,
+  },
+
+  textoBotonReporte: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: 'bold',
+  },
+
   notaDatos: {
     fontSize: 9,
     color: '#999999',
     textAlign: 'center',
-    marginVertical: 16,
+    marginVertical: 14,
+  },
+
+  // Estilos de la ventana del reporte.
+  fondoModal: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.4)',
+    justifyContent: 'center',
+    padding: 18,
+  },
+
+  ventanaModal: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    padding: 16,
+    maxHeight: '80%',
+  },
+
+  tituloModal: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#222222',
+    textAlign: 'center',
+    marginBottom: 12,
+  },
+
+  seccionModal: {
+    backgroundColor: '#F8F9FB',
+    borderRadius: 9,
+    padding: 10,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: '#EEEEEE',
+  },
+
+  subtituloModal: {
+    fontSize: 12,
+    fontWeight: 'bold',
+    color: '#3978C8',
+    marginBottom: 6,
+  },
+
+  filaModal: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 4,
+  },
+
+  etiquetaModal: {
+    fontSize: 11,
+    color: '#555555',
+  },
+
+  valorModal: {
+    fontSize: 11,
+    fontWeight: 'bold',
+    color: '#222222',
+  },
+
+  botonCerrar: {
+    backgroundColor: '#3978C8',
+    borderRadius: 10,
+    paddingVertical: 11,
+    alignItems: 'center',
+    marginTop: 8,
   },
 });
