@@ -1,322 +1,187 @@
-
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
   ScrollView,
   StyleSheet,
   StatusBar,
+  Pressable,
+  Alert,
 } from 'react-native';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import {
+  obtenerFavoritosUsuario,
+  alternarFavoritoServicio,
+  obtenerUsuarioActivoId,
+} from '../../bancoRepository';
 
 export default function Favoritos() {
+  const params = useLocalSearchParams();
+  const rawId = params.id ?? params.usuarioId ?? null;
+  const idParam = rawId && !Number.isNaN(Number(rawId)) ? Number(rawId) : null;
 
-  // Esta sección contiene los cursos y temas guardados por el usuario.
-  const favoritos = [
-    {
-      id: 1,
-      nombre: 'Energía eléctrica',
-      categoria: 'Ciencias',
-      duracion: '1 hora',
-      icono: '⚡',
-      color: '#FFF4D9',
-      colorIcono: '#D9A52E',
-    },
-    {
-      id: 2,
-      nombre: 'Finanzas personales',
-      categoria: 'Finanzas',
-      duracion: '45 minutos',
-      icono: '▥',
-      color: '#EAF2FF',
-      colorIcono: '#3978C8',
-    },
-    {
-      id: 3,
-      nombre: 'Ahorro de energía',
-      categoria: 'Hogar',
-      duracion: '30 minutos',
-      icono: '♧',
-      color: '#E8F7ED',
-      colorIcono: '#29945A',
-    },
-    {
-      id: 4,
-      nombre: 'Programación orientada a objetos',
-      categoria: 'Tecnología',
-      duracion: '2 horas',
-      icono: '</>',
-      color: '#F2EAFE',
-      colorIcono: '#8254B9',
-    },
-    {
-      id: 5,
-      nombre: 'Bases de datos',
-      categoria: 'Tecnología',
-      duracion: '1 hora',
-      icono: '▤',
-      color: '#FFF0E2',
-      colorIcono: '#D98A36',
-    },
-    {
-      id: 6,
-      nombre: 'Desarrollo web',
-      categoria: 'Tecnología',
-      duracion: '1 hora',
-      icono: '▯',
-      color: '#FCEAF0',
-      colorIcono: '#C65B82',
-    },
-  ];
+  const [favoritos, setFavoritos] = useState([]);
+  const [idUsuarioActual, setIdUsuarioActual] = useState(idParam);
+  const [cargando, setCargando] = useState(true);
+
+  const cargarFavoritos = useCallback(async () => {
+    setCargando(true);
+    const uid = idParam ?? (await obtenerUsuarioActivoId());
+    setIdUsuarioActual(uid);
+    const { favoritos: lista, error } = await obtenerFavoritosUsuario(uid);
+    setCargando(false);
+
+    if (error) {
+      Alert.alert("Error", error);
+      return;
+    }
+    setFavoritos(Array.isArray(lista) ? lista : []);
+  }, [idParam]);
+
+  useFocusEffect(
+    useCallback(() => {
+      cargarFavoritos();
+    }, [cargarFavoritos])
+  );
+
+  const handleQuitarFavorito = async (item) => {
+    const res = await alternarFavoritoServicio(idUsuarioActual || 1, {
+      id: item.id_servicio_ref,
+      titulo: item.titulo,
+      categoria: item.categoria,
+      autor: item.autor,
+      duracion: item.duracion,
+      descripcion: item.descripcion,
+      costo: item.costo,
+      badge: item.badge,
+    });
+
+    if (res.ok) {
+      await cargarFavoritos();
+    }
+  };
+
+  const handleContratar = (item) => {
+    router.push({
+      pathname: '/contratarservicio',
+      params: {
+        idServicio: String(item.id_servicio_ref),
+        usuarioId: idUsuarioActual ? String(idUsuarioActual) : '',
+        titulo: item.titulo,
+        categoria: item.categoria,
+        duracion: item.duracion,
+        descripcion: item.descripcion,
+        autor: item.autor,
+        costo: item.costo,
+      },
+    });
+  };
 
   return (
-    <View style={estilos.contenedorPrincipal}>
+    <View style={estilos.contenedor}>
       <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
 
-      {/* Encabezado de la pantalla */}
-      <View style={estilos.encabezado}>
-        <Text style={estilos.flechaRegreso}>‹</Text>
-
-        <Text style={estilos.tituloPrincipal}>
-          Favoritos
-        </Text>
-
-        <View style={estilos.espacioEncabezado} />
-      </View>
-
-      {/* Listado de favoritos */}
       <ScrollView
-        style={estilos.contenido}
+        style={estilos.scroll}
+        contentContainerStyle={estilos.contenido}
         showsVerticalScrollIndicator={false}
       >
 
-        <View style={estilos.listaFavoritos}>
+        <Text style={estilos.subtitulo}>
+          Servicios guardados para acceder o contratarlos rápido
+        </Text>
 
-          {favoritos.map((favorito) => (
-            <View
-              key={favorito.id}
-              style={estilos.tarjetaFavorito}
+        {favoritos.map((item) => (
+          <View key={item.id_favorito} style={estilos.tarjeta}>
+            <Pressable
+              style={estilos.cuerpoTarjeta}
+              onPress={() => handleContratar(item)}
             >
-
-              {/* Icono representativo del tema */}
-              <View
-                style={[
-                  estilos.iconoFavorito,
-                  { backgroundColor: favorito.color },
-                ]}
-              >
-                <Text
-                  style={[
-                    estilos.simboloFavorito,
-                    { color: favorito.colorIcono },
-                  ]}
-                >
-                  {favorito.icono}
-                </Text>
+              <View style={estilos.badgeBox}>
+                <Text style={estilos.badgeTexto}>{item.badge || '★'}</Text>
               </View>
 
-              {/* Información del tema guardado */}
-              <View style={estilos.informacionFavorito}>
-
-                <Text style={estilos.nombreFavorito}>
-                  {favorito.nombre}
+              <View style={estilos.info}>
+                <Text style={estilos.titulo}>{item.titulo}</Text>
+                <Text style={estilos.detalle}>👤 {item.autor}</Text>
+                <Text style={estilos.detalle}>
+                  ▦ {item.categoria} · ◷ {item.duracion}
                 </Text>
-
-                <Text style={estilos.categoriaFavorito}>
-                  {favorito.categoria}
-                </Text>
-
-                <Text style={estilos.duracionFavorito}>
-                  ◷  {favorito.duracion}
-                </Text>
-
+                <Text style={estilos.costo}>{item.costo}</Text>
               </View>
+            </Pressable>
 
-              {/* Icono para identificar que es favorito */}
-              <View style={estilos.contenedorCorazon}>
-                <Text style={estilos.corazon}>
-                  ♥
-                </Text>
-              </View>
+            <Pressable
+              style={estilos.botonQuitar}
+              onPress={() => handleQuitarFavorito(item)}
+            >
+              <Text style={estilos.textoQuitar}>★</Text>
+            </Pressable>
+          </View>
+        ))}
 
-            </View>
-          ))}
-
-        </View>
-
+        {!cargando && favoritos.length === 0 && (
+          <View style={estilos.vacio}>
+            <Text style={estilos.iconoVacio}>☆</Text>
+            <Text style={estilos.textoVacio}>
+              Aún no tienes servicios guardados en favoritos.
+            </Text>
+          </View>
+        )}
       </ScrollView>
-
-      {/* Barra inferior de navegación visual */}
-      <View style={estilos.barraInferior}>
-
-        <View style={estilos.opcionNavegacion}>
-          <Text style={estilos.iconoNavegacion}>⌂</Text>
-          <Text style={estilos.textoNavegacion}>Inicio</Text>
-        </View>
-
-        <View style={estilos.opcionNavegacion}>
-          <Text style={estilos.iconoNavegacion}>▦</Text>
-          <Text style={estilos.textoNavegacion}>Categorías</Text>
-        </View>
-
-        <View style={estilos.opcionNavegacion}>
-          <Text style={estilos.iconoNavegacion}>◷</Text>
-          <Text style={estilos.textoNavegacion}>Historial</Text>
-        </View>
-
-        <View style={estilos.opcionNavegacion}>
-          <Text style={estilos.iconoActivo}>♙</Text>
-          <Text style={estilos.textoActivo}>Perfil</Text>
-        </View>
-
-      </View>
-
     </View>
   );
 }
 
-// Esta sección contiene los estilos visuales de la pantalla.
 const estilos = StyleSheet.create({
-
-  contenedorPrincipal: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-  },
-
-  encabezado: {
-    height: 60,
+  contenedor: { flex: 1, backgroundColor: '#FFFFFF' },
+  scroll: { flex: 1 },
+  contenido: { padding: 18, paddingBottom: 32 },
+  headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F0F0F0',
+    marginTop: 6,
+    marginBottom: 6,
   },
-
-  flechaRegreso: {
-    fontSize: 30,
-    color: '#222222',
-  },
-
-  tituloPrincipal: {
-    fontSize: 17,
-    fontWeight: 'bold',
-    color: '#222222',
-  },
-
-  espacioEncabezado: {
-    width: 25,
-  },
-
-  contenido: {
-    flex: 1,
-    paddingHorizontal: 16,
-  },
-
-  listaFavoritos: {
-    width: '100%',
-    paddingTop: 15,
-    paddingBottom: 20,
-  },
-
-  tarjetaFavorito: {
-    width: '100%',
-    minHeight: 82,
+  backButton: { paddingRight: 12, paddingVertical: 4 },
+  backButtonText: { fontSize: 26, fontWeight: 'bold', color: '#1E3A8A' },
+  tituloHeader: { fontSize: 21, fontWeight: 'bold', color: '#1E3A8A' },
+  subtitulo: { fontSize: 13, color: '#6B7280', marginBottom: 16 },
+  tarjeta: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#EEEEEE',
-    paddingVertical: 12,
-    paddingHorizontal: 5,
+    backgroundColor: '#F9FAFB',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 12,
   },
-
-  iconoFavorito: {
-    width: 45,
-    height: 45,
+  cuerpoTarjeta: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  badgeBox: {
+    width: 46,
+    height: 46,
     borderRadius: 10,
+    backgroundColor: '#FEF3C7',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
   },
-
-  simboloFavorito: {
-    fontSize: 23,
-    fontWeight: 'bold',
+  badgeTexto: { fontSize: 22 },
+  info: { flex: 1 },
+  titulo: { fontSize: 14, fontWeight: 'bold', color: '#1F2937', marginBottom: 2 },
+  detalle: { fontSize: 11, color: '#6B7280', marginTop: 1 },
+  costo: { fontSize: 11, fontWeight: 'bold', color: '#10B981', marginTop: 4 },
+  botonQuitar: {
+    padding: 8,
+    marginLeft: 6,
   },
-
-  informacionFavorito: {
-    flex: 1,
-    justifyContent: 'center',
-  },
-
-  nombreFavorito: {
-    fontSize: 13,
-    fontWeight: 'bold',
-    color: '#333333',
-    marginBottom: 4,
-  },
-
-  categoriaFavorito: {
-    fontSize: 11,
-    color: '#777777',
-    marginBottom: 4,
-  },
-
-  duracionFavorito: {
-    fontSize: 10,
-    color: '#999999',
-  },
-
-  contenedorCorazon: {
-    width: 35,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  corazon: {
-    fontSize: 22,
-    color: '#E65B78',
-  },
-
-  // Barra inferior de navegación.
-  barraInferior: {
-    height: 68,
-    borderTopWidth: 1,
-    borderTopColor: '#EEEEEE',
-    backgroundColor: '#FFFFFF',
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-  },
-
-  opcionNavegacion: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  iconoNavegacion: {
-    fontSize: 22,
-    color: '#999999',
-    marginBottom: 3,
-  },
-
-  textoNavegacion: {
-    fontSize: 11,
-    color: '#999999',
-  },
-
-  iconoActivo: {
-    fontSize: 22,
-    color: '#3978C8',
-    marginBottom: 3,
-  },
-
-  textoActivo: {
-    fontSize: 11,
-    color: '#3978C8',
-    fontWeight: 'bold',
-  },
-
+  textoQuitar: { fontSize: 22, color: '#F59E0B' },
+  vacio: { alignItems: 'center', paddingVertical: 60 },
+  iconoVacio: { fontSize: 40, color: '#9CA3AF', marginBottom: 10 },
+  textoVacio: { fontSize: 13, color: '#6B7280', textAlign: 'center' },
 });

@@ -1,6 +1,5 @@
-
-import { router } from 'expo-router';
-import React from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -10,11 +9,12 @@ import {
   StatusBar,
   Pressable,
 } from 'react-native';
+import { obtenerUsuarioActivoId } from '../../bancoRepository';
 
 export default function Aprender() {
+  const params = useLocalSearchParams();
+  const [busqueda, setBusqueda] = useState('');
 
-  // Esta sección contiene las opciones principales de la pantalla.
-  // Lo que hace es mostrar los accesos a explorar y administrar servicios.
   const opciones = [
     {
       nombre: 'Explorar servicios',
@@ -22,7 +22,7 @@ export default function Aprender() {
       icono: '⌕',
       color: '#EAF2FF',
       colorIcono: '#3978C8',
-      ruta: "/aprender",
+      ruta: '/explorarservicios',
     },
     {
       nombre: 'Administrar mis servicios',
@@ -30,45 +30,53 @@ export default function Aprender() {
       icono: '▤',
       color: '#E8F7ED',
       colorIcono: '#29945A',
-      ruta: "/administrarservicios",
+      ruta: '/administrarservicios',
     },
   ];
 
-  // Esta sección contiene las categorías disponibles.
   const categorias = [
-    {
-      nombre: 'Salud',
-      icono: '✚',
-      color: '#EAF2FF',
-      colorIcono: '#3978C8',
-    },
-    {
-      nombre: 'Hogar',
-      icono: '✿',
-      color: '#E8F7ED',
-      colorIcono: '#29945A',
-    },
-    {
-      nombre: 'Idiomas',
-      icono: '文',
-      color: '#F2EAFE',
-      colorIcono: '#8254B9',
-    },
-    {
-      nombre: 'Tecnología',
-      icono: '▣',
-      color: '#EAF4FC',
-      colorIcono: '#3785B9',
-    },
+    { nombre: 'Salud', icono: '✚', color: '#EAF2FF', colorIcono: '#3978C8' },
+    { nombre: 'Hogar', icono: '✿', color: '#E8F7ED', colorIcono: '#29945A' },
+    { nombre: 'Idiomas', icono: '文', color: '#F2EAFE', colorIcono: '#8254B9' },
+    { nombre: 'Tecnología', icono: '▣', color: '#EAF4FC', colorIcono: '#3785B9' },
   ];
 
-  // Esta sección contiene los temas disponibles para aprender.
   const secciones = [
     'Deportes',
     'Idiomas',
     'Tecnología',
     'Desarrollo Profesional',
   ];
+
+  const obtenerIdActual = async () => {
+    const desdeParams = params?.id ?? params?.usuarioId;
+    if (desdeParams) return String(desdeParams);
+    const desdeSesion = await obtenerUsuarioActivoId();
+    return desdeSesion ? String(desdeSesion) : '';
+  };
+
+  const irAExplorar = async (categoriaNombre = null, textoBusqueda = '') => {
+    const idActual = await obtenerIdActual();
+    const nextParams = {};
+    if (idActual) nextParams.id = idActual;
+    if (categoriaNombre) nextParams.categoria = categoriaNombre;
+    if (textoBusqueda && textoBusqueda.trim()) {
+      nextParams.busqueda = textoBusqueda.trim();
+    }
+
+    router.push({
+      pathname: '/explorarservicios',
+      params: nextParams,
+    });
+  };
+
+  const irAAdministrar = async () => {
+    const idActual = await obtenerIdActual();
+    router.push({
+      pathname: '/administrarservicios',
+      params: idActual ? { id: idActual } : {},
+    });
+  };
 
   return (
     <View style={estilos.contenedorPrincipal}>
@@ -78,7 +86,6 @@ export default function Aprender() {
         style={estilos.contenido}
         showsVerticalScrollIndicator={false}
       >
-
         {/* Buscador */}
         <View style={estilos.contenedorBuscador}>
           <Text style={estilos.iconoBuscar}>⌕</Text>
@@ -87,6 +94,10 @@ export default function Aprender() {
             style={estilos.buscador}
             placeholder="Buscar servicios o conocimientos"
             placeholderTextColor="#999999"
+            value={busqueda}
+            onChangeText={setBusqueda}
+            returnKeyType="search"
+            onSubmitEditing={() => irAExplorar(null, busqueda)}
           />
         </View>
 
@@ -96,7 +107,11 @@ export default function Aprender() {
             <Pressable
               key={indice}
               style={estilos.tarjetaOpcion}
-              onPress={() => router.push(opcion.ruta)}
+              onPress={() =>
+                opcion.ruta === '/explorarservicios'
+                  ? irAExplorar(null, busqueda)
+                  : irAAdministrar()
+              }
             >
               <View
                 style={[
@@ -131,10 +146,9 @@ export default function Aprender() {
 
         {/* Categorías con desplazamiento horizontal */}
         <View style={estilos.seccionCategorias}>
-
           <View style={estilos.encabezadoSeccion}>
             <Text style={estilos.tituloSeccion}>Categorías</Text>
-            <Pressable onPress={() => router.push("/categorias")}>
+            <Pressable onPress={() => router.push('/categorias')}>
               <Text style={estilos.textoVerTodas}>Ver todas</Text>
             </Pressable>
           </View>
@@ -145,9 +159,10 @@ export default function Aprender() {
             contentContainerStyle={estilos.contenedorCategorias}
           >
             {categorias.map((categoria, indice) => (
-              <View
+              <Pressable
                 key={indice}
                 style={estilos.tarjetaCategoria}
+                onPress={() => irAExplorar(categoria.nombre, busqueda)}
               >
                 <View
                   style={[
@@ -170,7 +185,7 @@ export default function Aprender() {
                 </Text>
 
                 <Text style={estilos.flechaCategoria}>›</Text>
-              </View>
+              </Pressable>
             ))}
           </ScrollView>
         </View>
@@ -181,25 +196,26 @@ export default function Aprender() {
 
           <View style={estilos.listaSecciones}>
             {secciones.map((seccion, indice) => (
-              <Text
+              <Pressable
                 key={indice}
-                style={estilos.nombreSeccion}
+                style={estilos.filaSeccion}
+                onPress={() => irAExplorar(seccion, busqueda)}
               >
-                {seccion}
-              </Text>
+                <Text style={estilos.nombreSeccion}>
+                  {seccion}
+                </Text>
+                <Text style={estilos.flechaCategoria}>›</Text>
+              </Pressable>
             ))}
           </View>
         </View>
-
       </ScrollView>
-
     </View>
   );
 }
 
 // Esta sección contiene los estilos visuales de la pantalla.
 const estilos = StyleSheet.create({
-
   contenedorPrincipal: {
     flex: 1,
     backgroundColor: '#FFFFFF',
@@ -389,12 +405,19 @@ const estilos = StyleSheet.create({
     flexDirection: 'column',
   },
 
+  filaSeccion: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: 1,
+    borderBottomColor: '#EEEEEE',
+  },
+
   nombreSeccion: {
+    flex: 1,
     fontSize: 15,
     color: '#555555',
     paddingVertical: 13,
-    borderBottomWidth: 1,
-    borderBottomColor: '#EEEEEE',
   },
 
   // Barra inferior.
@@ -437,5 +460,4 @@ const estilos = StyleSheet.create({
     color: '#3978C8',
     fontWeight: 'bold',
   },
-
 });
