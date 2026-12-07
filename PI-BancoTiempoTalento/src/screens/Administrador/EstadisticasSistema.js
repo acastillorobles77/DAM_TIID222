@@ -1,95 +1,113 @@
-
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
   ScrollView,
   StyleSheet,
   StatusBar,
+  TouchableOpacity,
 } from 'react-native';
+import { useRouter } from 'expo-router';
+import { obtenerEstadisticasSistema } from '../../bancoRepository';
 
 export default function EstadisticasSistema() {
+  const router = useRouter();
 
-  // Esta sección contiene los datos de usuarios registrados.
-  const usuariosRegistrados = [
-    { mes: 'Agosto', cantidad: 35 },
-    { mes: 'Septiembre', cantidad: 52 },
-    { mes: 'Octubre', cantidad: 45 },
-  ];
+  const [totalUsuarios, setTotalUsuarios] = useState(0);
+  const [serviciosAprobados, setServiciosAprobados] = useState(0);
+  const [serviciosPendientes, setServiciosPendientes] = useState(0);
+  const [totalIntercambios, setTotalIntercambios] = useState(0);
+  const [creditosIntercambiados, setCreditosIntercambiados] = useState(0);
+  const [usuariosRegistrados, setUsuariosRegistrados] = useState([]);
+  const [categorias, setCategorias] = useState([]);
+  const [usuariosMejorValorados, setUsuariosMejorValorados] = useState([]);
 
-  // Esta sección contiene las categorías más demandadas.
-  const categorias = [
-    {
-      id: 1,
-      nombre: 'Deportes',
-      porcentaje: 35,
-      color: '#3989D8',
-    },
-    {
-      id: 2,
-      nombre: 'Idiomas',
-      porcentaje: 25,
-      color: '#35A879',
-    },
-    {
-      id: 3,
-      nombre: 'Tecnología',
-      porcentaje: 20,
-      color: '#A17BD5',
-    },
-    {
-      id: 4,
-      nombre: 'Hogar y salud',
-      porcentaje: 20,
-      color: '#E6AD52',
-    },
-  ];
+  useEffect(() => {
+    const cargarDatos = async () => {
+      const datos = await obtenerEstadisticasSistema();
+      setTotalUsuarios(datos.totalUsuarios);
+      setServiciosAprobados(datos.serviciosAprobados);
+      setServiciosPendientes(datos.serviciosPendientes);
+      setTotalIntercambios(datos.totalIntercambios);
+      setCreditosIntercambiados(datos.creditosIntercambiados);
+      setUsuariosRegistrados(datos.usuariosPorMes);
+      setCategorias(datos.categoriasDemandadas);
+      setUsuariosMejorValorados(datos.usuariosMejorValorados);
+    };
 
-  // Esta sección contiene los usuarios mejor valorados.
-  const usuariosMejorValorados = [
-    {
-      id: 1,
-      nombre: 'Carlos Ruiz',
-      calificacion: '4.9',
-      icono: '♙',
-      color: '#EAF2FF',
-      colorIcono: '#3978C8',
-    },
-    {
-      id: 2,
-      nombre: 'Ana Martínez',
-      calificacion: '4.8',
-      icono: '♙',
-      color: '#FFF3DF',
-      colorIcono: '#D99B36',
-    },
-    {
-      id: 3,
-      nombre: 'Luis Hernández',
-      calificacion: '4.8',
-      icono: '♙',
-      color: '#E8F7ED',
-      colorIcono: '#29945A',
-    },
-  ];
+    cargarDatos();
+  }, []);
 
   // Esta función calcula la altura de las barras.
   const calcularAltura = (cantidad) => {
-    return (cantidad / 60) * 100;
+    let altura = (cantidad / 60) * 100;
+    if (altura > 100) {
+      altura = 100;
+    }
+    return altura;
   };
 
   return (
     <View style={estilos.contenedorPrincipal}>
       <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
 
+      {/* Encabezado de la pantalla */}
+      <View style={estilos.encabezado}>
+        <TouchableOpacity onPress={() => router.back()}>
+          <Text style={estilos.flechaRegreso}>‹</Text>
+        </TouchableOpacity>
+
+        <Text style={estilos.tituloPrincipal}>
+          Estadísticas y reportes
+        </Text>
+
+        <View style={estilos.espacioEncabezado} />
+      </View>
+
       <ScrollView
         style={estilos.contenido}
         showsVerticalScrollIndicator={false}
       >
+        {/* Resumen general del sistema */}
+        <View style={estilos.filaResumen}>
+          <View style={estilos.tarjetaResumen}>
+            <Text style={estilos.numeroResumen}>{totalUsuarios}</Text>
+            <Text style={estilos.etiquetaResumen}>Usuarios activos</Text>
+          </View>
+
+          <View style={estilos.tarjetaResumen}>
+            <Text style={[estilos.numeroResumen, { color: '#29945A' }]}>
+              {serviciosAprobados}
+            </Text>
+            <Text style={estilos.etiquetaResumen}>Servicios activos</Text>
+          </View>
+
+          <View style={estilos.tarjetaResumen}>
+            <Text style={[estilos.numeroResumen, { color: '#D99B36' }]}>
+              {serviciosPendientes}
+            </Text>
+            <Text style={estilos.etiquetaResumen}>Pendientes</Text>
+          </View>
+        </View>
+
+        <View style={estilos.filaResumen}>
+          <View style={[estilos.tarjetaResumen, { width: '48.5%' }]}>
+            <Text style={[estilos.numeroResumen, { color: '#8254B9' }]}>
+              {totalIntercambios}
+            </Text>
+            <Text style={estilos.etiquetaResumen}>Intercambios realizados</Text>
+          </View>
+
+          <View style={[estilos.tarjetaResumen, { width: '48.5%' }]}>
+            <Text style={[estilos.numeroResumen, { color: '#3989D8' }]}>
+              {creditosIntercambiados}
+            </Text>
+            <Text style={estilos.etiquetaResumen}>Créditos movidos</Text>
+          </View>
+        </View>
 
         {/* Primera sección: usuarios registrados */}
         <View style={estilos.tarjetaEstadistica}>
-
           <View style={estilos.encabezadoSeccion}>
             <View style={estilos.iconoSeccion}>
               <Text style={estilos.simboloSeccion}>▥</Text>
@@ -106,66 +124,64 @@ export default function EstadisticasSistema() {
             </View>
           </View>
 
-          {/* Gráfica de barras */}
-          <View style={estilos.contenedorGrafica}>
-
-            <View style={estilos.etiquetasVerticales}>
-              <Text style={estilos.textoEje}>60</Text>
-              <Text style={estilos.textoEje}>45</Text>
-              <Text style={estilos.textoEje}>30</Text>
-              <Text style={estilos.textoEje}>15</Text>
-              <Text style={estilos.textoEje}>0</Text>
-            </View>
-
-            <View style={estilos.areaGrafica}>
-
-              <View style={estilos.lineasGrafica}>
-                {[1, 2, 3, 4, 5].map((linea) => (
-                  <View
-                    key={linea}
-                    style={estilos.lineaHorizontal}
-                  />
-                ))}
+          {usuariosRegistrados.length === 0 ? (
+            <Text style={estilos.textoSinDatos}>
+              No hay usuarios registrados todavía.
+            </Text>
+          ) : (
+            <View style={estilos.contenedorGrafica}>
+              <View style={estilos.etiquetasVerticales}>
+                <Text style={estilos.textoEje}>60</Text>
+                <Text style={estilos.textoEje}>45</Text>
+                <Text style={estilos.textoEje}>30</Text>
+                <Text style={estilos.textoEje}>15</Text>
+                <Text style={estilos.textoEje}>0</Text>
               </View>
 
-              <View style={estilos.contenedorBarras}>
-                {usuariosRegistrados.map((usuario, indice) => (
-                  <View
-                    key={indice}
-                    style={estilos.grupoBarra}
-                  >
+              <View style={estilos.areaGrafica}>
+                <View style={estilos.lineasGrafica}>
+                  {[1, 2, 3, 4, 5].map((linea) => (
+                    <View
+                      key={linea}
+                      style={estilos.lineaHorizontal}
+                    />
+                  ))}
+                </View>
 
-                    <Text style={estilos.valorBarra}>
-                      {usuario.cantidad}
-                    </Text>
+                <View style={estilos.contenedorBarras}>
+                  {usuariosRegistrados.map((usuario, indice) => (
+                    <View
+                      key={indice}
+                      style={estilos.grupoBarra}
+                    >
+                      <Text style={estilos.valorBarra}>
+                        {usuario.cantidad}
+                      </Text>
 
-                    <View style={estilos.areaBarra}>
-                      <View
-                        style={[
-                          estilos.barra,
-                          {
-                            height: calcularAltura(usuario.cantidad),
-                          },
-                        ]}
-                      />
+                      <View style={estilos.areaBarra}>
+                        <View
+                          style={[
+                            estilos.barra,
+                            {
+                              height: calcularAltura(usuario.cantidad),
+                            },
+                          ]}
+                        />
+                      </View>
+
+                      <Text style={estilos.etiquetaBarra}>
+                        {usuario.mes}
+                      </Text>
                     </View>
-
-                    <Text style={estilos.etiquetaBarra}>
-                      {usuario.mes}
-                    </Text>
-
-                  </View>
-                ))}
+                  ))}
+                </View>
               </View>
-
             </View>
-          </View>
-
+          )}
         </View>
 
         {/* Segunda sección: categorías más demandadas */}
         <View style={estilos.tarjetaEstadistica}>
-
           <View style={estilos.encabezadoSeccion}>
             <View style={estilos.iconoCategoria}>
               <Text style={estilos.simboloSeccion}>◔</Text>
@@ -182,55 +198,49 @@ export default function EstadisticasSistema() {
             </View>
           </View>
 
-          {/* Representación circular de las categorías */}
-          <View style={estilos.contenedorDistribucion}>
+          {categorias.length === 0 ? (
+            <Text style={estilos.textoSinDatos}>
+              No hay categorías registradas todavía.
+            </Text>
+          ) : (
+            <View style={estilos.contenedorDistribucion}>
+              <View style={estilos.graficaCircular}>
+                <View style={estilos.centroGrafica}>
+                  <Text style={estilos.porcentajeCentral}>100%</Text>
+                  <Text style={estilos.textoCentral}>Total</Text>
+                </View>
+              </View>
 
-            <View style={estilos.graficaCircular}>
-              <View style={estilos.segmentoSuperiorIzquierdo} />
-              <View style={estilos.segmentoSuperiorDerecho} />
-              <View style={estilos.segmentoInferiorIzquierdo} />
-              <View style={estilos.segmentoInferiorDerecho} />
+              {/* Leyenda de categorías */}
+              <View style={estilos.leyendaCategorias}>
+                {categorias.map((categoria) => (
+                  <View
+                    key={categoria.id}
+                    style={estilos.elementoLeyenda}
+                  >
+                    <View
+                      style={[
+                        estilos.puntoLeyenda,
+                        { backgroundColor: categoria.color },
+                      ]}
+                    />
 
-              <View style={estilos.centroGrafica}>
-                <Text style={estilos.porcentajeCentral}>100%</Text>
-                <Text style={estilos.textoCentral}>Total</Text>
+                    <Text style={estilos.nombreCategoria}>
+                      {categoria.nombre}
+                    </Text>
+
+                    <Text style={estilos.valorCategoria}>
+                      {categoria.porcentaje}%
+                    </Text>
+                  </View>
+                ))}
               </View>
             </View>
-
-            {/* Leyenda de categorías */}
-            <View style={estilos.leyendaCategorias}>
-              {categorias.map((categoria) => (
-                <View
-                  key={categoria.id}
-                  style={estilos.elementoLeyenda}
-                >
-
-                  <View
-                    style={[
-                      estilos.puntoLeyenda,
-                      { backgroundColor: categoria.color },
-                    ]}
-                  />
-
-                  <Text style={estilos.nombreCategoria}>
-                    {categoria.nombre}
-                  </Text>
-
-                  <Text style={estilos.valorCategoria}>
-                    {categoria.porcentaje}%
-                  </Text>
-
-                </View>
-              ))}
-            </View>
-
-          </View>
-
+          )}
         </View>
 
         {/* Tercera sección: usuarios mejor valorados */}
         <View style={estilos.tarjetaEstadistica}>
-
           <View style={estilos.encabezadoSeccion}>
             <View style={estilos.iconoValoracion}>
               <Text style={estilos.simboloSeccion}>♟</Text>
@@ -247,48 +257,49 @@ export default function EstadisticasSistema() {
             </View>
           </View>
 
-          {/* Tarjetas de usuarios */}
-          <View style={estilos.contenedorUsuarios}>
-            {usuariosMejorValorados.map((usuario) => (
-              <View
-                key={usuario.id}
-                style={estilos.tarjetaUsuario}
-              >
-
+          {usuariosMejorValorados.length === 0 ? (
+            <Text style={estilos.textoSinDatos}>
+              No hay calificaciones registradas todavía.
+            </Text>
+          ) : (
+            <View style={estilos.contenedorUsuarios}>
+              {usuariosMejorValorados.map((usuario) => (
                 <View
-                  style={[
-                    estilos.avatarUsuario,
-                    { backgroundColor: usuario.color },
-                  ]}
+                  key={usuario.id}
+                  style={estilos.tarjetaUsuario}
                 >
-                  <Text
+                  <View
                     style={[
-                      estilos.simboloAvatar,
-                      { color: usuario.colorIcono },
+                      estilos.avatarUsuario,
+                      { backgroundColor: usuario.color },
                     ]}
                   >
-                    {usuario.icono}
+                    <Text
+                      style={[
+                        estilos.simboloAvatar,
+                        { color: usuario.colorIcono },
+                      ]}
+                    >
+                      {usuario.icono}
+                    </Text>
+                  </View>
+
+                  <Text style={estilos.nombreUsuario}>
+                    {usuario.nombre}
+                  </Text>
+
+                  <Text style={estilos.calificacionUsuario}>
+                    ★ {usuario.calificacion}
                   </Text>
                 </View>
-
-                <Text style={estilos.nombreUsuario}>
-                  {usuario.nombre}
-                </Text>
-
-                <Text style={estilos.calificacionUsuario}>
-                  ★ {usuario.calificacion}
-                </Text>
-
-              </View>
-            ))}
-          </View>
-
+              ))}
+            </View>
+          )}
         </View>
 
         <Text style={estilos.notaDatos}>
-          Estadísticas de ejemplo para visualizar el panel administrativo.
+          Datos obtenidos de la base de datos del sistema.
         </Text>
-
       </ScrollView>
     </View>
   );
@@ -296,7 +307,6 @@ export default function EstadisticasSistema() {
 
 // Esta sección contiene los estilos visuales de la pantalla.
 const estilos = StyleSheet.create({
-
   contenedorPrincipal: {
     flex: 1,
     backgroundColor: '#F8F9FB',
@@ -331,6 +341,37 @@ const estilos = StyleSheet.create({
   contenido: {
     flex: 1,
     paddingHorizontal: 14,
+  },
+
+  // Tarjetas de resumen general.
+  filaResumen: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 12,
+  },
+
+  tarjetaResumen: {
+    width: '31.5%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 11,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#EEEEEE',
+  },
+
+  numeroResumen: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#3978C8',
+    marginBottom: 4,
+  },
+
+  etiquetaResumen: {
+    fontSize: 9,
+    color: '#777777',
+    textAlign: 'center',
   },
 
   // Tarjetas generales de estadísticas.
@@ -399,6 +440,13 @@ const estilos = StyleSheet.create({
   simboloSeccion: {
     fontSize: 20,
     color: '#3978C8',
+  },
+
+  textoSinDatos: {
+    fontSize: 10,
+    color: '#888888',
+    textAlign: 'center',
+    paddingVertical: 16,
   },
 
   // Estilos de la gráfica de barras.
@@ -499,31 +547,6 @@ const estilos = StyleSheet.create({
     borderLeftColor: '#E6AD52',
     justifyContent: 'center',
     alignItems: 'center',
-    transform: [{ rotate: '0deg' }],
-  },
-
-  segmentoSuperiorIzquierdo: {
-    position: 'absolute',
-    width: 1,
-    height: 1,
-  },
-
-  segmentoSuperiorDerecho: {
-    position: 'absolute',
-    width: 1,
-    height: 1,
-  },
-
-  segmentoInferiorIzquierdo: {
-    position: 'absolute',
-    width: 1,
-    height: 1,
-  },
-
-  segmentoInferiorDerecho: {
-    position: 'absolute',
-    width: 1,
-    height: 1,
   },
 
   centroGrafica: {
@@ -626,5 +649,4 @@ const estilos = StyleSheet.create({
     textAlign: 'center',
     marginVertical: 16,
   },
-
 });

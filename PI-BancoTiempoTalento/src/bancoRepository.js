@@ -1184,3 +1184,131 @@ export const obtenerSolicitudesPorUsuario = async (id_solicitante = null) => {
 export const obtenerServiciosCatalogo = async (id_usuario_actual = null) => {
     return obtenerServiciosDisponiblesParaSolicitar(id_usuario_actual);
 };
+
+// Estadísticas y reportes del administrador
+
+export const obtenerEstadisticasSistema = async () => {
+    let resultado = {
+        totalUsuarios: 0,
+        serviciosAprobados: 0,
+        serviciosPendientes: 0,
+        totalIntercambios: 0,
+        creditosIntercambiados: 0,
+        usuariosPorMes: [],
+        categoriasDemandadas: [],
+        usuariosMejorValorados: [],
+        error: ""
+    };
+
+    let statement = null;
+
+    try {
+        const bd = await conectarBD();
+
+        // Contar usuarios activos
+        statement = await bd.prepareAsync("select count(*) as total from usuarios where estado = 'Activo'");
+        let res = await statement.executeAsync();
+        let fila = await res.getFirstAsync();
+        resultado.totalUsuarios = fila ? fila.total : 0;
+        await statement.finalizeAsync();
+        statement = null;
+
+        // Contar servicios aprobados
+        statement = await bd.prepareAsync("select count(*) as total from servicios where estado = 'Aprobado'");
+        res = await statement.executeAsync();
+        fila = await res.getFirstAsync();
+        resultado.serviciosAprobados = fila ? fila.total : 0;
+        await statement.finalizeAsync();
+        statement = null;
+
+        // Contar servicios pendientes
+        statement = await bd.prepareAsync("select count(*) as total from servicios where estado = 'Pendiente'");
+        res = await statement.executeAsync();
+        fila = await res.getFirstAsync();
+        resultado.serviciosPendientes = fila ? fila.total : 0;
+        await statement.finalizeAsync();
+        statement = null;
+
+        // Contar intercambios y suma de créditos
+        statement = await bd.prepareAsync("select count(*) as total, sum(creditos_intercambiados) as creditos from intercambios");
+        res = await statement.executeAsync();
+        fila = await res.getFirstAsync();
+        resultado.totalIntercambios = fila ? fila.total : 0;
+        resultado.creditosIntercambiados = (fila && fila.creditos) ? fila.creditos : 0;
+        await statement.finalizeAsync();
+        statement = null;
+
+        // Usuarios registrados por mes
+        statement = await bd.prepareAsync("select strftime('%m', fecha_registro) as mes_num, count(*) as cantidad from usuarios where estado != 'Eliminado' group by mes_num order by mes_num asc limit 4");
+        res = await statement.executeAsync();
+        const filasMeses = await res.getAllAsync();
+        await statement.finalizeAsync();
+        statement = null;
+
+        const nombresMeses = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+        for (let i = 0; i < filasMeses.length; i++) {
+            let numeroMes = parseInt(filasMeses[i].mes_num) - 1;
+            resultado.usuariosPorMes.push({
+                mes: nombresMeses[numeroMes] || "Mes",
+                cantidad: filasMeses[i].cantidad
+            });
+        }
+
+        // Categorías más demandadas
+        statement = await bd.prepareAsync("select c.id_categoria as id, c.nombre as nombre, count(sol.id_solicitud) as total from categorias c left join servicios s on s.id_categoria = c.id_categoria left join solicitudes sol on sol.id_servicio = s.id_servicio group by c.id_categoria, c.nombre order by total desc limit 4");
+        res = await statement.executeAsync();
+        const filasCategorias = await res.getAllAsync();
+        await statement.finalizeAsync();
+        statement = null;
+
+        let sumaSolicitudes = 0;
+        for (let i = 0; i < filasCategorias.length; i++) {
+            sumaSolicitudes = sumaSolicitudes + filasCategorias[i].total;
+        }
+
+        const colores = ['#3989D8', '#35A879', '#A17BD5', '#E6AD52'];
+        for (let i = 0; i < filasCategorias.length; i++) {
+            let porc = 0;
+            if (sumaSolicitudes > 0) {
+                porc = Math.round((filasCategorias[i].total / sumaSolicitudes) * 100);
+            }
+            resultado.categoriasDemandadas.push({
+                id: filasCategorias[i].id,
+                nombre: filasCategorias[i].nombre,
+                porcentaje: porc,
+                color: colores[i]
+            });
+        }
+
+        // Top 3 usuarios mejor valorados
+        statement = await bd.prepareAsync("select u.id_usuario as id, u.nombre_completo as nombre, round(avg(c.puntuacion), 1) as promedio from usuarios u inner join calificaciones c on c.id_usuario_evaluado = u.id_usuario where u.estado = 'Activo' group by u.id_usuario, u.nombre_completo order by promedio desc limit 3");
+        res = await statement.executeAsync();
+        const filasUsuarios = await res.getAllAsync();
+        await statement.finalizeAsync();
+        statement = null;
+
+        const fondos = ['#EAF2FF', '#FFF3DF', '#E8F7ED'];
+        const iconosColor = ['#3978C8', '#D99B36', '#29945A'];
+
+        for (let i = 0; i < filasUsuarios.length; i++) {
+            resultado.usuariosMejorValorados.push({
+                id: filasUsuarios[i].id,
+                nombre: filasUsuarios[i].nombre,
+                calificacion: String(filasUsuarios[i].promedio),
+                icono: '♙',
+                color: fondos[i],
+                colorIcono: iconosColor[i]
+            });
+        }
+    }
+    catch (err) {
+        resultado.error = err.message;
+    }
+    finally {
+        if (statement) {
+            try { await statement.finalizeAsync(); } catch { }
+        }
+    }
+
+    return resultado;
+};
